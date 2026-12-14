@@ -4,395 +4,1205 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#071525">
 <title>bob_lad AI Football Predictor</title>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:16px;background:#071525;color:white;font-family:Arial,sans-serif}
-.app{max-width:550px;margin:auto}
-h1{text-align:center;color:#20df91;font-size:34px}
-.subtitle{text-align:center;color:#b9c7d5}
-.card{background:#13263b;padding:17px;border-radius:14px;margin-top:18px}
-label{display:block;margin-top:15px}
-select{width:100%;padding:14px;margin-top:8px;border:0;border-radius:8px;font-size:16px;background:white;color:#13263b}
-button{width:100%;padding:14px;background:#20df91;border:0;border-radius:8px;margin-top:15px;font-size:16px;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.6}
-#result,#liveResult{margin-top:18px;line-height:1.7;overflow-wrap:anywhere}
-.stat{background:#203950;padding:12px;border-radius:9px;margin:9px 0}
-.score{color:#20df91;font-weight:bold;font-size:20px}
-.small{font-size:12px;color:#b9c7d5}
-.section{color:#20df91;margin-top:24px}
-.good{color:#20df91;font-weight:bold}
-.warning{color:#ffd166;font-weight:bold}
-.status{font-size:13px;color:#b9c7d5;margin-top:8px}
-.liveTitle{color:#ff5555}
-.liveScore{font-size:30px;font-weight:bold;color:#20df91;text-align:center;margin:8px}
-.liveBadge{color:#ff6262;font-weight:bold}
-.fixtureInfo{text-align:center;color:#b9c7d5;font-size:13px}
+body{
+  margin:0;padding:16px;background:#071525;color:#fff;
+  font-family:Arial,sans-serif
+}
+.app{max-width:600px;margin:auto}
+h1{text-align:center;color:#20df91;font-size:27px;margin:8px 0}
+.subtitle{text-align:center;color:#a9bdcf;margin-bottom:20px}
+.card{
+  background:#10243a;border:1px solid #203c55;border-radius:15px;
+  padding:16px;margin:14px 0
+}
+h2{font-size:18px;color:#20df91;margin:0 0 14px}
+h3{font-size:15px;color:#20df91;margin:16px 0 8px}
+label{display:block;font-size:13px;color:#b9cbd9;margin:12px 0 6px}
+select,button{
+  width:100%;padding:13px;border-radius:9px;border:1px solid #34516a;
+  background:#071a2b;color:white;font-size:15px
+}
+select:disabled,button:disabled{opacity:.45}
+button{
+  border:0;background:#20df91;color:#062318;font-weight:bold;
+  cursor:pointer;margin-top:14px
+}
+button.secondary{background:#24435d;color:#fff}
+.status{font-size:12px;color:#a9bdcf;margin-top:8px;line-height:1.5}
+.result{line-height:1.6;font-size:14px}
+.score-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px
+}
+.score{
+  background:#071a2b;border:1px solid #29465e;border-radius:10px;
+  padding:12px 5px;text-align:center
+}
+.score strong{display:block;color:#20df91;font-size:22px}
+.score small{color:#b9cbd9}
+.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.stat{
+  background:#071a2b;border-radius:9px;padding:10px;
+  font-size:13px;color:#c5d5e1
+}
+.stat strong{display:block;color:#20df91;font-size:17px;margin-top:4px}
+.fixture{
+  background:#071a2b;border:1px solid #29465e;border-radius:10px;
+  padding:12px;margin:9px 0;cursor:pointer
+}
+.fixture:active{border-color:#20df91}
+.fixture-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#a9bdcf}
+.fixture-teams{text-align:center;font-weight:bold;margin:10px 0}
+.fixture-score{text-align:center;color:#20df91;font-size:24px;font-weight:bold}
+.live-tag{color:#20df91;font-weight:bold}
+.error{color:#ff9b9b}
+.good{color:#20df91}
+hr{border:0;border-top:1px solid #29465e;margin:14px 0}
+.muted{color:#a9bdcf}
+.hidden{display:none}
+@media(max-width:380px){
+  body{padding:10px}
+  .score-grid{gap:5px}
+  .score{padding:9px 3px}
+}
 </style>
 </head>
+
 <body>
 <div class="app">
 
 <h1>⚽ bob_lad</h1>
-<p class="subtitle">AI FOOTBALL PREDICTOR</p>
+<div class="subtitle">AI FOOTBALL PREDICTOR</div>
 
 <!-- LIVE PREDICTOR -->
 <div class="card">
-<h2 class="liveTitle">🔴 LIVE AI PREDICTOR</h2>
-<p class="small">Live scores, match minutes and full-time score predictions.</p>
-
-<div id="liveStatus" class="status">Loading today's fixtures...</div>
-
-<label>Select a match</label>
-<select id="liveFixture">
-<option value="">Loading fixtures...</option>
-</select>
-
-<button id="refreshLive" onclick="loadLiveFixtures()">🔄 REFRESH LIVE FIXTURES</button>
-<div id="liveResult"></div>
-<p class="small">Fixtures refresh automatically every 60 seconds. Smaller competitions are included when supplied by the data provider.</p>
+  <h2>🔴 LIVE MATCH PREDICTOR</h2>
+  <div id="liveStatus" class="status">Connecting to live football data...</div>
+  <div id="liveFixture" class="result">
+    Loading today's fixtures...
+  </div>
+  <button class="secondary" id="refreshLive" type="button">
+    ↻ REFRESH LIVE MATCHES
+  </button>
+  <div id="liveResult" class="result"></div>
 </div>
 
 <!-- PRE-MATCH PREDICTOR -->
 <div class="card">
-<h3>Choose your competition and teams</h3>
+  <h2>📊 PRE-MATCH PREDICTION</h2>
 
-<label>Competition</label>
-<select id="competition">
-<option value="">Loading competitions...</option>
-</select>
-<div id="competitionStatus" class="status">Connecting to football data...</div>
+  <label for="competition">Choose competition</label>
+  <select id="competition" disabled>
+    <option value="">Loading competitions...</option>
+  </select>
+  <div id="competitionStatus" class="status">
+    Connecting to football data...
+  </div>
 
-<label>Home Team</label>
-<select id="home" disabled>
-<option value="">Choose home team</option>
-</select>
+  <label for="home">Home Team</label>
+  <select id="home" disabled>
+    <option value="">Choose home team</option>
+  </select>
 
-<label>Away Team</label>
-<select id="away" disabled>
-<option value="">Choose away team</option>
-</select>
+  <label for="away">Away Team</label>
+  <select id="away" disabled>
+    <option value="">Choose away team</option>
+  </select>
 
-<button id="predictBtn" onclick="predict()" disabled>CALCULATE PREDICTION</button>
-<div id="result"></div>
+  <button id="predictBtn" type="button" disabled>
+    CALCULATE PREDICTION
+  </button>
+
+  <div id="result" class="result"></div>
 </div>
+
+<div class="status" style="text-align:center;margin:20px 0">
+  bob_lad AI Football Predictor
+</div>
+
 </div>
 
 <script>
-const API="https://football-prediction-api.boblad001laundryservices.workers.dev";
+"use strict";
 
-let currentTeams=[];
-let liveFixtures=[];
-let selectedLiveId=null;
-let liveTimer=null;
+/* =========================================
+   API CONFIGURATION
+========================================= */
 
-function poisson(k,lambda){
- let p=Math.exp(-lambda);
- for(let i=1;i<=k;i++)p*=lambda/i;
- return p;
-}
-function pct(n){return (n*100).toFixed(1)+"%"}
-function clamp(n,min,max){return Math.max(min,Math.min(max,n))}
-function hasErrors(errors){
- if(!errors)return false;
- if(Array.isArray(errors))return errors.length>0;
- return Object.keys(errors).length>0;
-}
+const API =
+"https://football-prediction-api.boblad001laundryservices.workers.dev";
+
+let currentTeams = [];
+let liveFixtures = [];
+let selectedLiveId = null;
+let liveTimer = null;
+
+/* =========================================
+   GENERAL HELPERS
+========================================= */
+
+const $ = id => document.getElementById(id);
+
 function escapeHTML(value){
- return String(value??"").replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
- })[c]);
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#039;"
+  })[char]);
 }
+
+function clamp(value,min,max){
+  return Math.max(min,Math.min(max,value));
+}
+
+function average(values){
+  const nums = values.map(Number).filter(Number.isFinite);
+  return nums.length
+    ? nums.reduce((a,b)=>a+b,0)/nums.length
+    : 0;
+}
+
+function pct(value){
+  return (value*100).toFixed(1)+"%";
+}
+
+function firstNumber(...values){
+  for(const value of values){
+    const n = Number(value);
+    if(value !== null && value !== undefined && value !== "" && Number.isFinite(n)){
+      return n;
+    }
+  }
+  return null;
+}
+
 async function getJSON(url){
- const r=await fetch(url);
- const data=await r.json();
- if(!r.ok)throw new Error(data.error||"Football data service error.");
- if(hasErrors(data.errors))throw new Error("Football data service: "+JSON.stringify(data.errors));
- return data;
-}
+  const response = await fetch(url,{
+    method:"GET",
+    headers:{"Accept":"application/json"}
+  });
 
-/* PRE-MATCH MODEL */
-
-function analyse(teamId,matches){
- let scored=0,conceded=0,form="",games=0;
- for(const m of matches||[]){
-  if(!["FT","AET","PEN","PENS"].includes(String(m.fixture?.status?.short).toUpperCase()))continue;
-  const isHome=String(m.teams?.home?.id)===String(teamId);
-  const gf=isHome?m.goals?.home:m.goals?.away;
-  const ga=isHome?m.goals?.away:m.goals?.home;
-  if(gf==null||ga==null)continue;
-  scored+=Number(gf);conceded+=Number(ga);games++;
-  form+=gf>ga?"W":gf===ga?"D":"L";
- }
- return{games,scored,conceded,form:form||"N/A",attack:games?scored/games:0,defence:games?conceded/games:0};
-}
-function seasonAverage(stat){
- const played=Number(stat?.played||0);
- if(!played)return null;
- return{attack:Number(stat.goalsFor||0)/played,defence:Number(stat.goalsAgainst||0)/played};
-}
-function teamStrength(stat,recent){
- const played=Number(stat?.played||0);
- if(!played)return 50;
- const pointsScore=clamp((Number(stat.points||0)/played)/3*100,0,100);
- let formScore=50;
- if(recent.form&&recent.form!=="N/A"){
-  let points=0;
-  for(const c of recent.form)points+=c==="W"?3:c==="D"?1:0;
-  formScore=points/(recent.form.length*3)*100;
- }
- const goalScore=clamp(50+(Number(stat.goalDifference||0)/played)*12,0,100);
- return Math.round(pointsScore*.5+formScore*.25+goalScore*.25);
-}
-function calculate(h,a){
- const rho=-0.08,scores=[],matrix=[];
- let total=0;
- for(let x=0;x<=10;x++){
-  matrix[x]=[];
-  for(let y=0;y<=10;y++){
-   let p=poisson(x,h)*poisson(y,a),tau=1;
-   if(x===0&&y===0)tau=1-h*a*rho;
-   if(x===0&&y===1)tau=1+h*rho;
-   if(x===1&&y===0)tau=1+a*rho;
-   if(x===1&&y===1)tau=1-rho;
-   p=Math.max(0,p*tau);
-   matrix[x][y]=p;total+=p;
-   scores.push({score:x+" - "+y,p});
+  let data;
+  try{
+    data = await response.json();
+  }catch(e){
+    throw new Error("The server returned an invalid response.");
   }
- }
- scores.forEach(s=>s.p/=total);
- scores.sort((x,y)=>y.p-x.p);
- let homeWin=0,draw=0,awayWin=0,btts=0,over15=0,over25=0,under35=0;
- for(let x=0;x<=10;x++)for(let y=0;y<=10;y++){
-  const probability=matrix[x][y]/total;
-  if(x>y)homeWin+=probability;else if(x===y)draw+=probability;else awayWin+=probability;
-  if(x>0&&y>0)btts+=probability;
-  if(x+y>=2)over15+=probability;
-  if(x+y>=3)over25+=probability;
-  if(x+y<=3)under35+=probability;
- }
- const halfH=h*.45,halfA=a*.45,secondH=h*.55,secondA=a*.55;
- const htScores=[];let htTotal=0;
- for(let x=0;x<=5;x++)for(let y=0;y<=5;y++){
-  const p=poisson(x,halfH)*poisson(y,halfA);
-  htScores.push({score:x+" - "+y,p});htTotal+=p;
- }
- htScores.forEach(s=>s.p/=htTotal);
- htScores.sort((x,y)=>y.p-x.p);
- const htOver15=1-(poisson(0,halfH+halfA)+poisson(1,halfH+halfA));
- const secondOver15=1-(poisson(0,secondH+secondA)+poisson(1,secondH+secondA));
- return{
-  scores:scores.slice(0,3),homeWin,draw,awayWin,btts,over15,over25,under35,
-  half:htScores.slice(0,3),htOver15,secondOver15,
-  bothHalvesOver:htOver15*secondOver15
- };
-}
-function seasonHTML(name,data){
- const s=data.statistics||{};
- return `<div class="stat"><b>${escapeHTML(name)} — ${escapeHTML(data.league||"League")} (${escapeHTML(data.season||"Current season")})</b><br>
- League position: ${s.position??"N/A"}<br>Matches played: ${s.played??"N/A"}<br>
- Wins: ${s.won??"N/A"} | Draws: ${s.drawn??"N/A"} | Losses: ${s.lost??"N/A"}<br>
- Goals scored: ${s.goalsFor??"N/A"}<br>Goals conceded: ${s.goalsAgainst??"N/A"}<br>
- Goal difference: ${s.goalDifference??"N/A"}<br>Points: ${s.points??"N/A"}<br>
- Season form: ${Array.isArray(s.form)?s.form.map(x=>x.result).join(""):s.form||"N/A"}</div>`;
-}
-function leagueAverageHTML(homeData,awayData,homeName,awayName){
- let html='<h3 class="section">📊 LEAGUE GOAL AVERAGES — BOTH TEAMS</h3>';
- function teamBlock(data,name){
-  if(!data)return `<div class="stat"><b>${escapeHTML(name)}</b><br>League average information unavailable.</div>`;
-  const s=data.teamStatistics||{},played=Number(s.matchesPlayed||0);
-  const avg=Number(data.averageGoalsPerTeamMatch||0);
-  const scored=played?Number(s.goalsScored||0)/played:null;
-  const conceded=played?Number(s.goalsConceded||0)/played:null;
-  let comparison="Not enough data for comparison.";
-  if(scored!==null&&avg>0){
-   const diff=scored-avg;
-   comparison=diff>0?`Scoring ${diff.toFixed(2)} above league average.`:diff<0?`Scoring ${Math.abs(diff).toFixed(2)} below league average.`:"Scoring at league average.";
+
+  if(!response.ok){
+    throw new Error(data?.message || data?.error || "Server error "+response.status);
   }
-  return `<div class="stat"><b>${escapeHTML(name)}</b><br>
-  League: ${escapeHTML(data.league||"N/A")}<br>Season: ${escapeHTML(data.season||"N/A")}<br>
-  League average goals per match: ${Number(data.averageGoalsPerMatch||0).toFixed(2)}<br>
-  League average per team: ${avg.toFixed(2)}<br>
-  Team goals scored: ${s.goalsScored??"N/A"}<br>Team goals conceded: ${s.goalsConceded??"N/A"}<br>
-  Matches played: ${s.matchesPlayed??"N/A"}<br>
-  Team goals scored per match: ${scored===null?"N/A":scored.toFixed(2)}<br>
-  Team goals conceded per match: ${conceded===null?"N/A":conceded.toFixed(2)}<br>
-  <span class="good">${escapeHTML(comparison)}</span></div>`;
- }
- html+=teamBlock(homeData,homeName)+teamBlock(awayData,awayName);
- if(homeData&&awayData&&String(homeData.league||"").toLowerCase()!==String(awayData.league||"").toLowerCase())
-  html+='<p class="small warning">These teams appear to belong to different leagues. Compare league averages with care.</p>';
- return html+'<p class="small">League averages use available league standings. They are not separate home and away averages.</p>';
-}
-function h2hHTML(data){
- if(!data)return '<h3 class="section">🤝 HEAD-TO-HEAD</h3><div class="stat">H2H information is temporarily unavailable.</div>';
- const meetings=Array.isArray(data.meetings)?data.meetings:[];
- const meetingHTML=meetings.length?meetings.map((m,i)=>`<div class="stat"><b>Meeting ${i+1}</b><br>
- ${m.date?new Date(m.date).toLocaleDateString():"Date unavailable"}<br>
- ${escapeHTML(m.homeTeam)} <span class="score">${escapeHTML(m.homeScore)} - ${escapeHTML(m.awayScore)}</span> ${escapeHTML(m.awayTeam)}</div>`).join(""):'<div class="stat">No completed head-to-head meetings found.</div>';
- return `<h3 class="section">🤝 HEAD-TO-HEAD</h3><div class="stat">
- <b>${escapeHTML(data.homeTeam||"Home team")} vs ${escapeHTML(data.awayTeam||"Away team")}</b><br>
- Meetings: ${data.matchesFound??0}<br>Home wins: ${data.homeWins??0}<br>Draws: ${data.draws??0}<br>
- Away wins: ${data.awayWins??0}<br>Home goals: ${data.homeGoals??0}<br>Away goals: ${data.awayGoals??0}<br>
- Average total goals: ${data.averageGoals??"N/A"}</div><b>Previous meetings</b>${meetingHTML}
- <p class="small">${escapeHTML(data.note||"H2H depends on available match history.")}</p>`;
-}
-function matchVerdict(p,homeName,awayName){
- const outcomes=[{name:homeName+" Win",p:p.homeWin},{name:"Draw",p:p.draw},{name:awayName+" Win",p:p.awayWin}].sort((a,b)=>b.p-a.p);
- const best=outcomes[0];
- return{best,confidence:best.p>=.60?"HIGH":best.p>=.45?"MEDIUM":"LOW",outcomes};
-}
-function higherSelections(p){
- return[
-  {name:"Over 1.5 Goals",p:p.over15},{name:"Home or Draw (1X)",p:p.homeWin+p.draw},
-  {name:"Away or Draw (X2)",p:p.awayWin+p.draw},{name:"Home or Away (12)",p:p.homeWin+p.awayWin},
-  {name:"BTTS — Yes",p:p.btts},{name:"Over 2.5 Goals",p:p.over25},{name:"Under 3.5 Goals",p:p.under35}
- ].sort((a,b)=>b.p-a.p).slice(0,3);
+
+  if(data?.errors && (
+    Array.isArray(data.errors) ? data.errors.length : Object.keys(data.errors).length
+  )){
+    throw new Error(
+      typeof data.errors === "string"
+        ? data.errors
+        : JSON.stringify(data.errors)
+    );
+  }
+
+  return data;
 }
 
-/* LOAD COMPETITIONS AND TEAMS */
+function unwrap(data){
+  if(!data || typeof data !== "object") return {};
+  return data.data && typeof data.data === "object"
+    ? data.data
+    : data.response && typeof data.response === "object"
+      ? data.response
+      : data;
+}
+
+/* =========================================
+   COMPETITION AND TEAM LOADING
+========================================= */
 
 async function loadCompetitions(){
- const sel=document.getElementById("competition"),status=document.getElementById("competitionStatus");
- try{
-  status.innerText="Loading competitions from SportAPI...";
-  const data=await getJSON(API+"/api/leagues");
-  const countries=data.competitions||[];
-  if(!countries.length)throw new Error("No competitions returned.");
-  sel.innerHTML='<option value="">Choose a competition</option>';
-  let count=0;
-  countries.forEach(country=>{
-   const group=document.createElement("optgroup");
-   group.label=country.country||"Other competitions";
-   (country.leagues||[]).forEach(league=>{
-    if(!league.id||!league.name)return;
-    const option=document.createElement("option");
-    option.value=league.id;
-    option.textContent=league.name+(league.teams_count?" ("+league.teams_count+" teams)":"");
-    group.appendChild(option);count++;
-   });
-   if(group.children.length)sel.appendChild(group);
-  });
-  if(!count)throw new Error("No valid competitions found.");
-  status.innerText=count+" competitions loaded. Select a competition.";
-  sel.disabled=false;
- }catch(e){
-  sel.innerHTML='<option value="">Could not load competitions</option>';
-  status.innerText="Error loading competitions: "+e.message;
- }
-}
-async function loadCompetitionTeams(){
- const id=document.getElementById("competition").value;
- const home=document.getElementById("home"),away=document.getElementById("away");
- const status=document.getElementById("competitionStatus"),btn=document.getElementById("predictBtn");
- currentTeams=[];home.disabled=true;away.disabled=true;btn.disabled=true;
- home.innerHTML='<option value="">Choose home team</option>';
- away.innerHTML='<option value="">Choose away team</option>';
- if(!id){status.innerText="Select a competition first.";return}
- try{
-  status.innerText="Loading teams...";
-  const data=await getJSON(API+"/api/leagues/"+encodeURIComponent(id));
-  const comp=data.competition||data;
-  currentTeams=(comp.teams||[]).filter(t=>t.id&&t.name);
-  if(!currentTeams.length)throw new Error("No teams found for this competition.");
-  fillTeamSelect(home,"Choose home team");fillTeamSelect(away,"Choose away team");
-  home.disabled=false;away.disabled=false;
-  status.innerText=(comp.name||"Competition")+" — "+currentTeams.length+" teams loaded.";
- }catch(e){status.innerText="Error loading teams: "+e.message}
-}
-function fillTeamSelect(select,placeholder){
- select.innerHTML="";
- const first=document.createElement("option");first.value="";first.textContent=placeholder;select.appendChild(first);
- currentTeams.forEach(team=>{
-  const option=document.createElement("option");option.value=team.id;option.textContent=team.name;select.appendChild(option);
- });
-}
-function checkTeamSelections(){
- const home=document.getElementById("home"),away=document.getElementById("away");
- const btn=document.getElementById("predictBtn");
- if(home.value&&away.value&&home.value===away.value){
-  away.value="";document.getElementById("competitionStatus").innerText="Choose a different away team.";
- }
- btn.disabled=!(home.value&&away.value);
-}
-document.getElementById("competition").addEventListener("change",loadCompetitionTeams);
-document.getElementById("home").addEventListener("change",checkTeamSelections);
-document.getElementById("away").addEventListener("change",checkTeamSelections);
+  const select = $("competition");
+  const status = $("competitionStatus");
 
-/* PRE-MATCH PREDICTION */
+  select.disabled = true;
+  status.textContent = "Loading competitions from SportAPI...";
+
+  try{
+    const data = await getJSON(API+"/api/leagues");
+    const countries = data.competitions || data.countries || [];
+
+    if(!Array.isArray(countries) || !countries.length){
+      throw new Error("No competitions were returned.");
+    }
+
+    select.innerHTML = '<option value="">Choose a competition</option>';
+
+    let count = 0;
+
+    countries.forEach(country => {
+      const leagues = country.leagues || [];
+
+      if(!Array.isArray(leagues)) return;
+
+      const group = document.createElement("optgroup");
+      group.label = country.country || "Other competitions";
+
+      leagues.forEach(league => {
+        if(!league.id || !league.name) return;
+
+        const option = document.createElement("option");
+        option.value = league.id;
+        option.textContent =
+          league.name +
+          (league.teams_count ? " ("+league.teams_count+" teams)" : "");
+
+        group.appendChild(option);
+        count++;
+      });
+
+      if(group.children.length){
+        select.appendChild(group);
+      }
+    });
+
+    if(!count){
+      throw new Error("No valid competitions were found.");
+    }
+
+    select.disabled = false;
+    status.textContent =
+      count+" competitions loaded. Select a competition.";
+
+  }catch(error){
+    select.innerHTML =
+      '<option value="">Could not load competitions</option>';
+    status.innerHTML =
+      '<span class="error">Competition error: '+
+      escapeHTML(error.message)+'</span>';
+  }
+}
+
+function fillTeamSelect(select,placeholder){
+  select.innerHTML =
+    '<option value="">'+escapeHTML(placeholder)+'</option>';
+
+  currentTeams.forEach(team => {
+    const option = document.createElement("option");
+    option.value = team.id;
+    option.textContent = team.name;
+    select.appendChild(option);
+  });
+}
+
+async function loadCompetitionTeams(){
+  const id = $("competition").value;
+  const home = $("home");
+  const away = $("away");
+  const status = $("competitionStatus");
+  const button = $("predictBtn");
+
+  currentTeams = [];
+  home.disabled = true;
+  away.disabled = true;
+  button.disabled = true;
+
+  home.innerHTML = '<option value="">Choose home team</option>';
+  away.innerHTML = '<option value="">Choose away team</option>';
+  $("result").innerHTML = "";
+
+  if(!id){
+    status.textContent = "Select a competition first.";
+    return;
+  }
+
+  try{
+    status.textContent = "Loading teams...";
+
+    const data = await getJSON(
+      API+"/api/leagues/"+encodeURIComponent(id)
+    );
+
+    const comp = data.competition || data.league || unwrap(data);
+    let teams = comp.teams || data.teams || [];
+
+    if(!Array.isArray(teams) && teams && typeof teams === "object"){
+      teams = Object.values(teams);
+    }
+
+    currentTeams = teams
+      .map(team => ({
+        id:team.id || team.team_id || team.teamId,
+        name:team.name || team.team_name || team.team
+      }))
+      .filter(team => team.id && team.name);
+
+    if(!currentTeams.length){
+      throw new Error("No teams found for this competition.");
+    }
+
+    fillTeamSelect(home,"Choose home team");
+    fillTeamSelect(away,"Choose away team");
+
+    home.disabled = false;
+    away.disabled = false;
+
+    status.textContent =
+      (comp.name || "Competition")+" — "+
+      currentTeams.length+" teams loaded.";
+
+  }catch(error){
+    status.innerHTML =
+      '<span class="error">Team loading error: '+
+      escapeHTML(error.message)+'</span>';
+  }
+}
+
+function checkTeamSelections(){
+  const home = $("home").value;
+  const away = $("away").value;
+
+  $("predictBtn").disabled =
+    !home || !away || home === away;
+
+  if(home && away && home === away){
+    $("competitionStatus").textContent =
+      "Please choose two different teams.";
+  }
+}
+
+$("competition").addEventListener("change",loadCompetitionTeams);
+$("home").addEventListener("change",checkTeamSelections);
+$("away").addEventListener("change",checkTeamSelections);
+$("predictBtn").addEventListener("click",predict);
+
+/* =========================================
+   MATCH DATA HELPERS
+========================================= */
+
+function getMatches(data){
+  if(Array.isArray(data)) return data;
+
+  const possible = [
+    data?.matches,
+    data?.fixtures,
+    data?.response,
+    data?.data?.matches,
+    data?.data?.fixtures,
+    data?.data
+  ];
+
+  return possible.find(Array.isArray) || [];
+}
+
+function matchGoals(match,side){
+  const direct = side === "home"
+    ? match?.goals?.home ?? match?.home_score ?? match?.homeGoals
+    : match?.goals?.away ?? match?.away_score ?? match?.awayGoals;
+
+  return firstNumber(direct);
+}
+
+function matchTeamId(match,side){
+  return side === "home"
+    ? match?.teams?.home?.id ?? match?.home_id ?? match?.home_team_id
+    : match?.teams?.away?.id ?? match?.away_id ?? match?.away_team_id;
+}
+
+function isMatchFinished(match){
+  const status = String(
+    match?.fixture?.status?.short ||
+    match?.status ||
+    match?.status_short ||
+    ""
+  ).toUpperCase();
+
+  return [
+    "FT","AET","PEN","PENS","FINISHED","COMPLETED"
+  ].includes(status);
+}
+
+function teamMatches(matches,teamId){
+  return matches.filter(match => {
+    if(!isMatchFinished(match)) return false;
+
+    return String(matchTeamId(match,"home")) === String(teamId) ||
+           String(matchTeamId(match,"away")) === String(teamId);
+  });
+}
+
+/* =========================================
+   RECENT TEAM FORM
+========================================= */
+
+function analyse(teamId,matches){
+  const played = teamMatches(matches,teamId)
+    .sort((a,b)=>{
+      const da = new Date(a.fixture?.date || a.date || 0).getTime();
+      const db = new Date(b.fixture?.date || b.date || 0).getTime();
+      return db-da;
+    })
+    .slice(0,5);
+
+  let scored = 0;
+  let conceded = 0;
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let form = "";
+
+  played.forEach(match => {
+    const home = String(matchTeamId(match,"home")) === String(teamId);
+    const gf = matchGoals(match,home ? "home" : "away");
+    const ga = matchGoals(match,home ? "away" : "home");
+
+    if(gf === null || ga === null) return;
+
+    scored += gf;
+    conceded += ga;
+
+    if(gf > ga){
+      wins++;
+      form += "W";
+    }else if(gf === ga){
+      draws++;
+      form += "D";
+    }else{
+      losses++;
+      form += "L";
+    }
+  });
+
+  const playedCount = form.length || 0;
+
+  return {
+    played:playedCount,
+    scored,
+    conceded,
+    wins,
+    draws,
+    losses,
+    form:form || "No data",
+    avgScored:playedCount ? scored/playedCount : 1.2,
+    avgConceded:playedCount ? conceded/playedCount : 1.2
+  };
+}
+
+/* =========================================
+   SEASON STATISTICS
+========================================= */
+
+function extractStatistics(data){
+  const root = unwrap(data);
+  return root.statistics || root.teamStatistics ||
+         root.stats || data.statistics || data.teamStatistics || {};
+}
+
+function seasonAverage(data){
+  const stats = extractStatistics(data);
+
+  const played = firstNumber(
+    stats.matchesPlayed,
+    stats.matches_played,
+    stats.played,
+    stats.total_matches
+  );
+
+  const scored = firstNumber(
+    stats.goalsScored,
+    stats.goals_scored,
+    stats.goalsFor,
+    stats.goals_for
+  );
+
+  const conceded = firstNumber(
+    stats.goalsConceded,
+    stats.goals_conceded,
+    stats.goalsAgainst,
+    stats.goals_against
+  );
+
+  if(played > 0 && scored !== null && conceded !== null){
+    return {
+      played,
+      scored:scored/played,
+      conceded:conceded/played,
+      totalScored:scored,
+      totalConceded:conceded
+    };
+  }
+
+  return null;
+}
+
+/* =========================================
+   POISSON AND DIXON-COLES MODEL
+========================================= */
+
+function poisson(lambda,goals){
+  lambda = Math.max(0.01,lambda);
+  let result = Math.exp(-lambda);
+
+  for(let i=1;i<=goals;i++){
+    result *= lambda/i;
+  }
+
+  return result;
+}
+
+function dixonColes(homeLambda,awayLambda){
+  const maxGoals = 7;
+  const rho = -0.08;
+  const matrix = [];
+
+  for(let h=0;h<=maxGoals;h++){
+    matrix[h] = [];
+
+    for(let a=0;a<=maxGoals;a++){
+      let adjustment = 1;
+
+      if(h===0 && a===0){
+        adjustment = 1-(homeLambda*awayLambda*rho);
+      }else if(h===0 && a===1){
+        adjustment = 1+(homeLambda*rho);
+      }else if(h===1 && a===0){
+        adjustment = 1+(awayLambda*rho);
+      }else if(h===1 && a===1){
+        adjustment = 1-rho;
+      }
+
+      matrix[h][a] =
+        poisson(homeLambda,h) *
+        poisson(awayLambda,a) *
+        adjustment;
+    }
+  }
+
+  let total = 0;
+  matrix.forEach(row=>row.forEach(value=>total+=value));
+
+  if(total > 0){
+    matrix.forEach(row=>{
+      row.forEach((value,index)=>{
+        row[index] = value/total;
+      });
+    });
+  }
+
+  return matrix;
+}
+
+function calculate(homeLambda,awayLambda){
+  const matrix = dixonColes(homeLambda,awayLambda);
+
+  let homeWin = 0;
+  let draw = 0;
+  let awayWin = 0;
+  let over25 = 0;
+  let btts = 0;
+  const scores = [];
+
+  for(let h=0;h<matrix.length;h++){
+    for(let a=0;a<matrix[h].length;a++){
+      const p = matrix[h][a];
+
+      if(h>a) homeWin += p;
+      else if(h===a) draw += p;
+      else awayWin += p;
+
+      if(h+a>2) over25 += p;
+      if(h>0 && a>0) btts += p;
+
+      scores.push({home:h,away:a,p});
+    }
+  }
+
+  scores.sort((a,b)=>b.p-a.p);
+
+  return {
+    homeWin,draw,awayWin,over25,
+    under25:1-over25,
+    btts,
+    noBtts:1-btts,
+    scores:scores.slice(0,3),
+    matrix
+  };
+}
+
+/* =========================================
+   DISPLAY HELPERS
+========================================= */
+
+function formHTML(name,stats){
+  return `
+    <h3>${escapeHTML(name)}</h3>
+    <div class="stat-grid">
+      <div class="stat">Recent form<strong>${escapeHTML(stats.form)}</strong></div>
+      <div class="stat">Matches<strong>${stats.played}</strong></div>
+      <div class="stat">Goals scored<strong>${stats.scored}</strong></div>
+      <div class="stat">Goals conceded<strong>${stats.conceded}</strong></div>
+      <div class="stat">Average scored<strong>${stats.avgScored.toFixed(2)}</strong></div>
+      <div class="stat">Average conceded<strong>${stats.avgConceded.toFixed(2)}</strong></div>
+    </div>`;
+}
+
+function scoreHTML(scores){
+  return `
+    <div class="score-grid">
+      ${scores.map((score,index)=>`
+        <div class="score">
+          <small>${index===0?"Best pick":"Pick "+(index+1)}</small>
+          <strong>${score.home}-${score.away}</strong>
+          <small>${pct(score.p)}</small>
+        </div>
+      `).join("")}
+    </div>`;
+}
+
+function outcomeText(result){
+  const outcomes = [
+    {name:"Home win",value:result.homeWin},
+    {name:"Draw",value:result.draw},
+    {name:"Away win",value:result.awayWin}
+  ].sort((a,b)=>b.value-a.value);
+
+  return outcomes.map(item=>
+    escapeHTML(item.name)+": <b>"+pct(item.value)+"</b>"
+  ).join("<br>");
+}
+
+function h2hHTML(data){
+  const root = unwrap(data);
+  const meetings = root.meetings || root.matches ||
+                   root.fixtures || data.meetings || [];
+
+  if(!Array.isArray(meetings) || !meetings.length){
+    return "<p class='muted'>No recent head-to-head data available.</p>";
+  }
+
+  return `
+    <p>Recent meetings available: <b>${meetings.length}</b></p>
+    ${meetings.slice(0,5).map(match=>{
+      const home = match.home_team || match.teams?.home?.name || "Home";
+      const away = match.away_team || match.teams?.away?.name || "Away";
+      const hg = match.home_score ?? match.goals?.home ?? "?";
+      const ag = match.away_score ?? match.goals?.away ?? "?";
+
+      return `<div class="stat">${escapeHTML(home)} ${escapeHTML(hg)}
+        - ${escapeHTML(ag)} ${escapeHTML(away)}</div>`;
+    }).join("")}`;
+}
+
+function matchVerdict(result){
+  const choices = [
+    ["Home win",result.homeWin],
+    ["Draw",result.draw],
+    ["Away win",result.awayWin]
+  ].sort((a,b)=>b[1]-a[1]);
+
+  return choices[0][0]+" ("+pct(choices[0][1])+")";
+}
+
+/* =========================================
+   PRE-MATCH PREDICTION
+========================================= */
 
 async function predict(){
- const homeId=document.getElementById("home").value,awayId=document.getElementById("away").value;
- const homeName=document.getElementById("home").selectedOptions[0]?.textContent||"Home";
- const awayName=document.getElementById("away").selectedOptions[0]?.textContent||"Away";
- const result=document.getElementById("result"),btn=document.getElementById("predictBtn");
- if(!homeId||!awayId||homeId===awayId){result.innerText="Select two different teams.";return}
- btn.disabled=true;btn.innerText="ANALYSING...";
- result.innerText="Loading recent form, season statistics and H2H...";
- try{
-  const [data,homeSeason,awaySeason,h2h,homeAvg,awayAvg]=await Promise.all([
-   getJSON(API+"/api/form?homeId="+encodeURIComponent(homeId)+"&awayId="+encodeURIComponent(awayId)),
-   getJSON(API+"/api/season?teamId="+encodeURIComponent(homeId)),
-   getJSON(API+"/api/season?teamId="+encodeURIComponent(awayId)),
-   getJSON(API+"/api/h2h?homeId="+encodeURIComponent(homeId)+"&awayId="+encodeURIComponent(awayId)).catch(()=>null),
-   getJSON(API+"/api/league-average?teamId="+encodeURIComponent(homeId)).catch(()=>null),
-   getJSON(API+"/api/league-average?teamId="+encodeURIComponent(awayId)).catch(()=>null)
-  ]);
-  const hm=analyse(homeId,data.home||[]),am=analyse(awayId,data.away||[]);
-  if(!hm.games||!am.games)throw new Error("Not enough completed match data for one or both teams.");
-  const hs=homeSeason.statistics||{},as=awaySeason.statistics||{};
-  const hsa=seasonAverage(hs),asa=seasonAverage(as);
-  if(!hsa||!asa)throw new Error("Season statistics are incomplete for one or both teams.");
-  const hAttack=hm.attack*.65+hsa.attack*.35,hDefence=hm.defence*.65+hsa.defence*.35;
-  const aAttack=am.attack*.65+asa.attack*.35,aDefence=am.defence*.65+asa.defence*.35;
-  const hg=Math.max(.15,(hAttack+aDefence)/2),ag=Math.max(.15,(aAttack+hDefence)/2);
-  const p=calculate(hg,ag),verdict=matchVerdict(p,homeName,awayName);
-  const higher=higherSelections(p);
-  result.innerHTML=`
-  <h3 class="section">📊 RECENT TEAM FORM</h3>
-  <div class="stat"><b>${escapeHTML(homeName)}</b><br>Form: ${hm.form}<br>Matches: ${hm.games}<br>
-  Goals scored: ${hm.scored}<br>Goals conceded: ${hm.conceded}<br>Average scored: ${hm.attack.toFixed(2)}<br>Average conceded: ${hm.defence.toFixed(2)}</div>
-  <div class="stat"><b>${escapeHTML(awayName)}</b><br>Form: ${am.form}<br>Matches: ${am.games}<br>
-  Goals scored: ${am.scored}<br>Goals conceded: ${am.conceded}<br>Average scored: ${am.attack.toFixed(2)}<br>Average conceded: ${am.defence.toFixed(2)}</div>
-  <h3 class="section">🏆 SEASON STATISTICS</h3>${seasonHTML(homeName,homeSeason)}${seasonHTML(awayName,awaySeason)}
-  ${leagueAverageHTML(homeAvg,awayAvg,homeName,awayName)}${h2hHTML(h2h)}
-  <h3 class="section">💪 TEAM STRENGTH COMPARISON</h3>
-  <div class="stat">${escapeHTML(homeName)}: <span class="score">${teamStrength(hs,hm)}/100</span><br>
-  ${escapeHTML(awayName)}: <span class="score">${teamStrength(as,am)}/100</span><p class="small">Model estimates based on points, recent form and goal difference.</p></div>
-  <h3 class="section">⚽ EXPECTED GOALS</h3><div class="stat">${escapeHTML(homeName)}: <b>${hg.toFixed(2)}</b><br>${escapeHTML(awayName)}: <b>${ag.toFixed(2)}</b></div>
-  <h3 class="section">🏆 TOP 3 CORRECT SCORES</h3>
-  ${p.scores.map((s,i)=>`<div class="stat">${i+1}. <span class="score">${s.score}</span> — ${pct(s.p)}</div>`).join("")}
-  <h3 class="section">📈 MATCH WINNER PROBABILITIES</h3>
-  <div class="stat">${escapeHTML(homeName)} Win: <b>${pct(p.homeWin)}</b><br>Draw: <b>${pct(p.draw)}</b><br>${escapeHTML(awayName)} Win: <b>${pct(p.awayWin)}</b><br><br>
-  Most likely: <b>${escapeHTML(verdict.best.name)}</b><br>Confidence: <span class="${verdict.confidence==="LOW"?"warning":"good"}">${verdict.confidence}</span></div>
-  <h3 class="section">🎯 GOALS PREDICTIONS</h3>
-  <div class="stat">BTTS — ${p.btts>=.5?"YES":"NO"}: ${pct(p.btts)}<br>
-  Over 1.5 Goals: ${pct(p.over15)}<br>Over 2.5 Goals: ${pct(p.over25)}<br>Under 3.5 Goals: ${pct(p.under35)}</div>
-  <h3 class="section">⏱️ HALF-TIME CORRECT SCORES</h3>
-  ${p.half.map((s,i)=>`<div class="stat">${i+1}. <span class="score">${s.score}</span> — ${pct(s.p)}</div>`).join("")}
-  <div class="stat">Half-time Over 1.5: ${pct(p.htOver15)}<br>Second-half Over 1.5: ${pct(p.secondOver15)}<br>Both halves Over 1.5: ${pct(p.bothHalvesOver)}</div>
-  <h3 class="section">⭐ TOP 3 MODEL SELECTIONS</h3>
-  ${higher.map((s,i)=>`<div class="stat">${i+1}. <b>${escapeHTML(s.name)}</b> — ${pct(s.p)}</div>`).join("")}
-  <p class="small">Predictions are statistical estimates, not guaranteed results. The pre-match model uses available recent form and season statistics.</p>`;
- }catch(e){result.innerHTML='<div class="stat warning">Prediction error: '+escapeHTML(e.message)+'</div>'}
- finally{btn.disabled=false;btn.innerText="CALCULATE PREDICTION"}
+  const homeId = $("home").value;
+  const awayId = $("away").value;
+  const homeName = $("home").selectedOptions[0]?.textContent || "Home";
+  const awayName = $("away").selectedOptions[0]?.textContent || "Away";
+
+  if(!homeId || !awayId || homeId===awayId){
+    alert("Please select two different teams.");
+    return;
+  }
+
+  const button = $("predictBtn");
+  const output = $("result");
+
+  button.disabled = true;
+  button.textContent = "CALCULATING...";
+  output.innerHTML = "<p>Analysing team form and statistics...</p>";
+
+  try{
+    const urls = [
+      API+"/api/form?homeId="+encodeURIComponent(homeId)+
+      "&awayId="+encodeURIComponent(awayId),
+
+      API+"/api/season?teamId="+encodeURIComponent(homeId),
+
+      API+"/api/season?teamId="+encodeURIComponent(awayId),
+
+      API+"/api/h2h?homeId="+encodeURIComponent(homeId)+
+      "&awayId="+encodeURIComponent(awayId),
+
+      API+"/api/league-average?teamId="+encodeURIComponent(homeId)
+    ];
+
+    const responses = await Promise.allSettled(urls.map(getJSON));
+
+    const formData = responses[0].status==="fulfilled"
+      ? responses[0].value : {};
+
+    const homeSeasonData = responses[1].status==="fulfilled"
+      ? responses[1].value : {};
+
+    const awaySeasonData = responses[2].status==="fulfilled"
+      ? responses[2].value : {};
+
+    const h2hData = responses[3].status==="fulfilled"
+      ? responses[3].value : {};
+
+    const leagueData = responses[4].status==="fulfilled"
+      ? responses[4].value : {};
+
+    const formRoot = unwrap(formData);
+
+    const homeMatches = getMatches(
+      formRoot.home || formRoot.homeForm || formRoot.home_matches || []
+    );
+
+    const awayMatches = getMatches(
+      formRoot.away || formRoot.awayForm || formRoot.away_matches || []
+    );
+
+    const homeForm = analyse(homeId,homeMatches);
+    const awayForm = analyse(awayId,awayMatches);
+
+    const homeSeason = seasonAverage(homeSeasonData);
+    const awaySeason = seasonAverage(awaySeasonData);
+
+    /*
+      Recent form is blended with season performance.
+      When season data is missing, recent form is used.
+    */
+
+    let homeAttack = homeForm.avgScored;
+    let homeDefence = homeForm.avgConceded;
+    let awayAttack = awayForm.avgScored;
+    let awayDefence = awayForm.avgConceded;
+
+    if(homeSeason){
+      homeAttack = homeForm.played
+        ? homeForm.avgScored*0.65 + homeSeason.scored*0.35
+        : homeSeason.scored;
+
+      homeDefence = homeForm.played
+        ? homeForm.avgConceded*0.65 + homeSeason.conceded*0.35
+        : homeSeason.conceded;
+    }
+
+    if(awaySeason){
+      awayAttack = awayForm.played
+        ? awayForm.avgScored*0.65 + awaySeason.scored*0.35
+        : awaySeason.scored;
+
+      awayDefence = awayForm.played
+        ? awayForm.avgConceded*0.65 + awaySeason.conceded*0.35
+        : awaySeason.conceded;
+    }
+
+    const leagueRoot = unwrap(leagueData);
+    const leagueAvg = firstNumber(
+      leagueRoot.averageGoalsPerTeamMatch,
+      leagueRoot.average_goals_per_team_match,
+      leagueRoot.averageGoals,
+      leagueRoot.average_goals
+    ) || 1.4;
+
+    const homeStrength = homeAttack/leagueAvg;
+    const awayStrength = awayAttack/leagueAvg;
+
+    const homeDefStrength = homeDefence/leagueAvg;
+    const awayDefStrength = awayDefence/leagueAvg;
+
+    let homeLambda =
+      leagueAvg * homeStrength * awayDefStrength * 1.08;
+
+    let awayLambda =
+      leagueAvg * awayStrength * homeDefStrength * 0.92;
+
+    homeLambda = clamp(homeLambda,0.15,4.5);
+    awayLambda = clamp(awayLambda,0.15,4.5);
+
+    const result = calculate(homeLambda,awayLambda);
+
+    output.innerHTML = `
+      <hr>
+      <h2>📊 PREDICTION RESULTS</h2>
+      <p><b>${escapeHTML(homeName)}</b> vs
+         <b>${escapeHTML(awayName)}</b></p>
+
+      <h3>⚽ BEST 3 CORRECT SCORES</h3>
+      ${scoreHTML(result.scores)}
+
+      <h3>Match outcome probabilities</h3>
+      <div class="stat">${outcomeText(result)}</div>
+
+      <h3>Goal predictions</h3>
+      <div class="stat-grid">
+        <div class="stat">Over 2.5 goals<strong>${pct(result.over25)}</strong></div>
+        <div class="stat">Under 2.5 goals<strong>${pct(result.under25)}</strong></div>
+        <div class="stat">Both teams to score<strong>${pct(result.btts)}</strong></div>
+        <div class="stat">One or both teams fail to score<strong>${pct(result.noBtts)}</strong></div>
+      </div>
+
+      <h3>Expected goals</h3>
+      <div class="stat-grid">
+        <div class="stat">${escapeHTML(homeName)}<strong>${homeLambda.toFixed(2)}</strong></div>
+        <div class="stat">${escapeHTML(awayName)}<strong>${awayLambda.toFixed(2)}</strong></div>
+      </div>
+
+      <h3>Most likely outcome</h3>
+      <div class="stat"><strong>${escapeHTML(matchVerdict(result))}</strong></div>
+
+      <h3>📈 RECENT TEAM FORM</h3>
+      ${formHTML(homeName,homeForm)}
+      ${formHTML(awayName,awayForm)}
+
+      <h3>Season statistics</h3>
+      ${homeSeason ? `
+        <div class="stat">${escapeHTML(homeName)}:
+        ${homeSeason.totalScored} goals scored and
+        ${homeSeason.totalConceded} conceded in
+        ${homeSeason.played} matches.</div>` :
+        `<p class="muted">${escapeHTML(homeName)}: Season statistics unavailable.</p>`}
+
+      ${awaySeason ? `
+        <div class="stat">${escapeHTML(awayName)}:
+        ${awaySeason.totalScored} goals scored and
+        ${awaySeason.totalConceded} conceded in
+        ${awaySeason.played} matches.</div>` :
+        `<p class="muted">${escapeHTML(awayName)}: Season statistics unavailable.</p>`}
+
+      <h3>Head-to-head</h3>
+      ${h2hHTML(h2hData)}
+
+      <p class="status">
+        Model estimates based on available recent form and season data.
+        Missing statistics may reduce prediction reliability.
+        Probabilities are estimates, not guarantees.
+      </p>
+    `;
+
+  }catch(error){
+    output.innerHTML =
+      '<p class="error">Prediction error: '+
+      escapeHTML(error.message)+'</p>';
+  }finally{
+    button.disabled = false;
+    button.textContent = "CALCULATE PREDICTION";
+  }
 }
 
-/* LIVE PREDICTOR */
+/* =========================================
+   LIVE MATCH PREDICTOR
+========================================= */
 
 function fixtureStatus(f){
- return String(f.status||f.fixture?.status?.short||"").toUpperCase();
+  return String(
+    f.status ||
+    f.fixture?.status?.short ||
+    f.status_short ||
+    ""
+  ).toUpperCase();
 }
+
 function isFinished(status){
- return ["FT","AET","PEN","PENS","FINISHED","COMPLETED"].includes(status);
+  return [
+    "FT","AET","PEN","PENS","FINISHED","COMPLETED"
+  ].includes(status);
 }
+
 function isLive(status){
- return ["LIVE","1H","2H","HT","ET","INPLAY","IN_PLAY","BREAK"].includes(status);
+  return [
+    "LIVE","1H","2H","HT","ET","INPLAY","IN_PLAY",
+    "BREAK","FIRST_HALF","SECOND_HALF"
+  ].includes(status);
 }
-function fixtureId(f){return f.id??f.fixture_id??f.fixture?.id}
-function fixtureHome(f){return f.home_team||f.homeTeam||f.teams?.home?.name||"Home"}
-function fixtureAway(f){return f.away_team||f.awayTeam||f.teams?.away?.name||"Away"}
-function fixtureHomeScore(f){return Number(f.home_score??f.goals?.home??0)}
-function fixtureAwayScore(f){return Number(f.away_score??f.goals?.away??0)}
-function fixtureLeague(f){return f.league_name||f.league||f.competition||"Competition"}
-function fixtureMinu
+
+function fixtureId(f){
+  return f.id ?? f.fixture_id ?? f.fixture?.id;
+}
+
+function fixtureHome(f){
+  return f.home_team || f.homeTeam ||
+         f.teams?.home?.name || "Home";
+}
+
+function fixtureAway(f){
+  return f.away_team || f.awayTeam ||
+         f.teams?.away?.name || "Away";
+}
+
+function fixtureHomeScore(f){
+  return Number(f.home_score ?? f.goals?.home ?? 0);
+}
+
+function fixtureAwayScore(f){
+  return Number(f.away_score ?? f.goals?.away ?? 0);
+}
+
+function fixtureLeague(f){
+  return f.league_name || f.league?.name ||
+         f.league || f.competition || "Competition";
+}
+
+function fixtureMinute(f){
+  return f.minute || f.elapsed ||
+         f.fixture?.status?.elapsed || "";
+}
+
+function fixtureDate(f){
+  return f.datetime || f.kickoff_utc || f.date ||
+         f.fixture?.date || "";
+}
+
+function fixtureIsFinished(f){
+  return isFinished(fixtureStatus(f));
+}
+
+function fixtureIsLive(f){
+  return isLive(fixtureStatus(f));
+}
+
+function liveStatusLabel(f){
+  const status = fixtureStatus(f);
+  const minute = fixtureMinute(f);
+
+  if(fixtureIsFinished(f)) return "FINISHED";
+  if(fixtureIsLive(f)) return "LIVE "+(minute ? minute : "");
+  return status || "SCHEDULED";
+}
+
+function liveProbability(lambda,goals){
+  return poisson(lambda,goals);
+}
+
+function liveScorePrediction(f){
+  const currentHome = fixtureHomeScore(f);
+  const currentAway = fixtureAwayScore(f);
+  const status = fixtureStatus(f);
+
+  if(fixtureIsFinished(f)){
+    return {
+      scores:[{
+        home:currentHome,
+        away:currentAway,
+        p:1
+      }],
+      note:"Final score — match finished."
+    };
+  }
+
+  let minute = parseInt(String(fixtureMinute(f)).replace(/\D/g,""),10);
+
+  if(status==="HT") minute = 45;
+  if(!Number.isFinite(minute)) minute = 45;
+
+  minute = clamp(minute,0,120);
+
+  const remaining = Math.max(0,(90-minute)/90);
+
+  /*
+    The live prediction starts with the actual current score.
+    It estimates only the goals remaining in the match.
+  */
+
+  const remainingHome = remaining*0.65;
+  const remainingAway = remaining*0.55;
+
+  const options = [];
+
+  for(let h=0;h<=4;h++){
+    for(let a=0;a<=4;a++){
+      options.push({
+        home:currentHome+h,
+        away:currentAway+a,
+        p:
+          liveProbability(remainingHome,h) *
+          liveProbability(remainingAway,a)
+      });
+    }
+  }
+
+  options.sort((a,b)=>b.p-a.p);
+
+  return {
+    scores:options.slice(0,3),
+    note:"Live estimate uses the current score and remaining match time."
+  };
+}
+
+function renderLiveFixtures(){
+  const container = $("liveFixture");
+
+  if(!liveFixtures.length){
+    container.innerHTML =
+      '<p class="muted">No fixtures returned for today.</p>';
+    return;
+  }
+
+  const sorted = [...liveFixtures].sort((a,b)=>{
+    const aLive = fixtureIsLive(a) ? 0 : 1;
+    const bLive = fixtureIsLive(b) ? 0 : 1;
+    return aLive-bLive;
+  });
+
+  container.innerHTML = sorted.map(f=>{
+    const id = fixtureId(f);
+    const live = fixtureIsLive(f);
+    const finished = fixtureIsFinished(f);
+
+    return `
+      <div class="fixture" data-fixture-id="${escapeHTML(id)}">
+        <div class="fixture-top">
+          <span>${escapeHTML(fixtureLeague(f))}</span>
+          <span class="${live?'live-tag':''}">
+            ${escapeHTML(liveStatusLabel(f))}
+          </span>
+        </div>
+
+        <div class="fixture-teams">
+          ${escapeHTML(fixtureHome(f))}
+          <span class="muted"> vs </span>
+          ${escapeHTML(fixtureAway(f))}
+        </div>
+
+        <div class="fixture-score">
+          ${fixtureHomeScore(f)} - ${fixtureAwayScore(f)}
+        </div>
+
+        <div class="status" style="text-align:center">
+          ${finished?"Full time":live?"Tap to view live prediction":"Tap to view fixture"}
+        </div>
+      </div>`;
+  }).join("");
+
+  container.querySelectorAll("[data-fixture-id]").forEach(element=>{
+    element.addEventListener("click",()=>{
+      const id = element.dataset.fixtureId;
+      const fixture = liveFixtures.find(f=>
+        String(fixtureId(f))===String(id)
+      );
+
+      if(fixture) showLivePrediction(fixture);
+    });
+  });
+}
+
+async function loadLiveFixtures(){
+  const status = $("liveStatus");
+  const container = $("liveFixture");
+
+  status.textContent = "Refreshing live fixtures...";
+
+  try{
+    const data = await getJSON(API+"/api/live");
+
+    liveFixtures = data.fixtures || data.data?.fixtures || [];
+
+    if(!Array.isArray(liveFixtures)){
+      liveFixtures = [];
+    }
+
+    status.innerHTML =
+      '<span class="good">Football data connected.</span> '+
+      liveFixtures.length+" fixtures found.";
+
+    renderLiveFixtures();
+
+    if(selectedLiveId){
+      const selected = liveFixtures.find(f=>
+        String(fixtureId(f))===String(selectedLiveId)
+      );
+
+      if(selected){
+        showLivePrediction(selected);
+      }
+    }
+
+  }catch(error){
+    status.innerHTML =
+      '<span class="error">Live data error: '+
+      escapeHTML(error.message)+'</span>';
+
+    if(!liveFixtures.length){
+      container.innerHTML =
+        '<p class="muted">Unable to load fixtures. Please refresh.</p>';
+    }
+  }
+}
+
+function showLivePrediction(f){
+  selectedLiveId = fixtureId(f);
+
+  const output = $("liveResult");
+  const prediction = liveScorePrediction(f);
+
+  const finished = fixtureIsFinished(f);
+
+  output.innerHTML = `
+    <hr>
+    <h3>${finished?"🏁 FINAL SCORE":"🔴 LIVE SCORE PREDICTION"}</h3>
+
+    <div class="stat">
+      <div style="text-align:center;font-size:16px;font-weight:bold">
+        ${escapeHTML(fixtureHome(f))}
+      </div>
+
+      <div style="text-align:center;color:#20df91;font-size:32px;font-weight:bold">
+        ${fixtureHomeScore(f)} - ${fixtureAwayScore(f)}
+      </div>
+
+      <div style="text-align:center;font-size:16px;font-weight:bold">
+        ${escapeHTML(fixtureAway(f))}
+      </div>
+
+      <div class="status" style="text-align:center">
+        ${escapeHTML(liveStatusLabel(f))}
+      </div>
+    </div>
+
+    <h3>Best 3 score estimates</h3>
+    ${scoreHTML(prediction.scores)}
+
+    <p class="status">${escapeHTML(prediction.note)}</p>
+    ${finished ? `
+      <p class="good">This match has finished. The displayed score is the recorded final score.</p>
+    ` : `
+      <p class="status">
+        These are estimates, not confirmed final scores.
+        Live statistics may not be available for every competition.
+      </p>
+    `}
+  `;
+}
+
+$("refreshLive").addEventListener("click",loadLiveFixtures);
+
+/* =========================================
+   START APPLICATION
+========================================= */
+
+async function startApp(){
+  await Promise.allSettled([
+    loadCompetitions(),
+    loadLiveFixtures()
+  ]);
+
+  if(liveTimer) clearInterval(liveTimer);
+
+  liveTimer = setInterval(loadLiveFixtures,60000);
+}
+
+startApp();
+
+</script>
+</body>
+</html>
