@@ -30,7 +30,7 @@ export default {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "10.0-competition-support"
+        version: "11.0-live-support"
       });
     }
 
@@ -54,6 +54,7 @@ export default {
 
       try {
         const cached = await cache.match(cacheKey);
+
         if (cached) {
           return {
             ok: true,
@@ -87,7 +88,7 @@ export default {
             new Response(JSON.stringify(data), {
               headers: {
                 "Content-Type": "application/json",
-                "Cache-Control": `public, max-age=${cacheMinutes * 60}`
+                "Cache-Control": `public, max-age=${Math.max(1, Math.floor(cacheMinutes * 60))}`
               }
             })
           );
@@ -129,7 +130,10 @@ export default {
       "newcastle": "newcastle-united"
     };
 
+    // =====================================
     // COMPETITION LIST
+    // =====================================
+
     if (url.pathname === "/api/leagues") {
       const result = await sportApi("/leagues", 360);
 
@@ -152,7 +156,10 @@ export default {
       });
     }
 
+    // =====================================
     // COMPETITION DETAILS
+    // =====================================
+
     const competitionMatch = url.pathname.match(
       /^\/api\/leagues\/(\d+)$/
     );
@@ -179,7 +186,10 @@ export default {
       });
     }
 
+    // =====================================
     // TEAM SEARCH
+    // =====================================
+
     if (url.pathname === "/api/teams") {
       const search = url.searchParams.get("search")?.trim();
 
@@ -227,7 +237,10 @@ export default {
       });
     }
 
+    // =====================================
     // SHARED LEAGUE STANDINGS LOADER
+    // =====================================
+
     async function loadLeague(teamId) {
       const teamResult = await sportApi(
         "/teams/" + encodeURIComponent(teamId),
@@ -301,7 +314,10 @@ export default {
       };
     }
 
+    // =====================================
     // SEASON STATISTICS
+    // =====================================
+
     if (url.pathname === "/api/season") {
       const teamId = url.searchParams.get("teamId");
 
@@ -360,7 +376,10 @@ export default {
       });
     }
 
+    // =====================================
     // LEAGUE AVERAGE STATISTICS
+    // =====================================
+
     if (url.pathname === "/api/league-average") {
       const teamId = url.searchParams.get("teamId");
 
@@ -443,7 +462,10 @@ export default {
       });
     }
 
+    // =====================================
     // HEAD-TO-HEAD HISTORY
+    // =====================================
+
     if (url.pathname === "/api/h2h") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
@@ -568,7 +590,10 @@ export default {
       });
     }
 
+    // =====================================
     // TEAM FORM
+    // =====================================
+
     if (url.pathname === "/api/form") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
@@ -718,6 +743,236 @@ export default {
         note: "Half-time scores are not included in this team-results response."
       });
     }
+
+    // =====================================
+    // LIVE MATCHES — TODAY'S FIXTURES
+    // =====================================
+
+    function getTodayDate() {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Lagos",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(new Date());
+
+      const values = {};
+
+      for (const part of parts) {
+        values[part.type] = part.value;
+      }
+
+      return `${values.year}-${values.month}-${values.day}`;
+    }
+
+    function validDate(value) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+      }
+
+      const date = new Date(`${value}T00:00:00Z`);
+
+      return Number.isFinite(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value;
+    }
+
+    // =====================================
+    // FIXTURES FOR A SELECTED DATE
+    // =====================================
+
+    const fixturesDateMatch = url.pathname.match(
+      /^\/api\/fixtures\/date\/(\d{4}-\d{2}-\d{2})$/
+    );
+
+    if (fixturesDateMatch) {
+      const date = fixturesDateMatch[1];
+
+      if (!validDate(date)) {
+        return reply({
+          error: "Invalid date. Use YYYY-MM-DD."
+        }, 400);
+      }
+
+      const result = await sportApi(
+        "/fixtures/date/" + encodeURIComponent(date),
+        0.5
+      );
+
+      if (!result.ok) {
+        return reply({
+          error: "Could not load fixtures for this date",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      const payload = result.data;
+
+      const fixtures = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.data)
+          ? payload.data
+          : Array.isArray(payload.fixtures)
+            ? payload.fixtures
+            : Array.isArray(payload.data?.fixtures)
+              ? payload.data.fixtures
+              : [];
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        date,
+        total: fixtures.length,
+        fixtures,
+        raw: payload
+      });
+    }
+
+    // =====================================
+    // TODAY'S LIVE MATCHES
+    // =====================================
+
+    if (url.pathname === "/api/live") {
+      const date = url.searchParams.get("date") || getTodayDate();
+
+      if (!validDate(date)) {
+        return reply({
+          error: "Invalid date. Use YYYY-MM-DD."
+        }, 400);
+      }
+
+      const result = await sportApi(
+        "/fixtures/date/" + encodeURIComponent(date),
+        0.5
+      );
+
+      if (!result.ok) {
+        return reply({
+          error: "Could not load live fixtures",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      const payload = result.data;
+
+      const fixtures = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.data)
+          ? payload.data
+          : Array.isArray(payload.fixtures)
+            ? payload.fixtures
+            : Array.isArray(payload.data?.fixtures)
+              ? payload.data.fixtures
+              : [];
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        date,
+        total: fixtures.length,
+        fixtures,
+        raw: payload,
+        note: "The date response may include scheduled, live and completed matches. Check each fixture's status."
+      });
+    }
+
+    // =====================================
+    // SINGLE MATCH DETAILS
+    // =====================================
+
+    const fixtureMatch = url.pathname.match(
+      /^\/api\/fixture\/(\d+)$/
+    );
+
+    if (fixtureMatch) {
+      const fixtureId = fixtureMatch[1];
+
+      const result = await sportApi(
+        "/fixtures/" + encodeURIComponent(fixtureId),
+        0.5
+      );
+
+      if (!result.ok) {
+        return reply({
+          error: "Could not load match details",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        fixtureId,
+        fixture: result.data
+      });
+    }
+
+    // =====================================
+    // MATCH EVENTS
+    // Goals, cards and substitutions
+    // =====================================
+
+    const fixtureEventsMatch = url.pathname.match(
+      /^\/api\/fixture\/(\d+)\/events$/
+    );
+
+    if (fixtureEventsMatch) {
+      const fixtureId = fixtureEventsMatch[1];
+
+      const result = await sportApi(
+        "/fixtures/" + encodeURIComponent(fixtureId) + "/events",
+        0.5
+      );
+
+      if (!result.ok) {
+        return reply({
+          error: "Could not load match events",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        fixtureId,
+        events: result.data
+      });
+    }
+
+    // =====================================
+    // MATCH STATISTICS
+    // Shots, saves and other available stats
+    // =====================================
+
+    const fixtureStatsMatch = url.pathname.match(
+      /^\/api\/fixture\/(\d+)\/stats$/
+    );
+
+    if (fixtureStatsMatch) {
+      const fixtureId = fixtureStatsMatch[1];
+
+      const result = await sportApi(
+        "/fixtures/" + encodeURIComponent(fixtureId) + "/stats",
+        0.5
+      );
+
+      if (!result.ok) {
+        return reply({
+          error: "Match statistics are unavailable",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        fixtureId,
+        statistics: result.data
+      });
+    }
+
+    // =====================================
+    // UNKNOWN ENDPOINT
+    // =====================================
 
     return reply({
       error: "Endpoint not found"
