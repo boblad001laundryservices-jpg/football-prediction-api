@@ -7,13 +7,12 @@ export default {
       "Access-Control-Allow-Headers": "Content-Type"
     };
 
-    const reply = (data, status = 200, extra = {}) =>
+    const reply = (data, status = 200) =>
       new Response(JSON.stringify(data), {
         status,
         headers: {
           ...cors,
-          "Content-Type": "application/json",
-          ...extra
+          "Content-Type": "application/json"
         }
       });
 
@@ -33,21 +32,16 @@ export default {
         url.origin + "/__cache?url=" + encodeURIComponent(apiUrl)
       );
 
-      // Check Cloudflare cache first.
       try {
         const cached = await cache.match(cacheKey);
-
         if (cached) {
           return {
             data: await cached.json(),
             cached: true
           };
         }
-      } catch (e) {
-        // Continue to the API if cache is unavailable.
-      }
+      } catch (e) {}
 
-      // Request data from API-Football.
       let response;
       let data;
 
@@ -61,35 +55,29 @@ export default {
         data = await response.json();
       } catch (e) {
         return {
-          data: { errors: { message: "Unable to contact football data service" } },
-          error: true
+          error: true,
+          data: { errors: { message: "Unable to contact football data service" } }
         };
       }
 
-      const failed =
+      if (
         !response.ok ||
-        (data.errors && Object.keys(data.errors).length > 0);
-
-      if (failed) {
-        return { data, error: true };
+        (data.errors && Object.keys(data.errors).length > 0)
+      ) {
+        return { error: true, data };
       }
 
-      // Save successful results in Cloudflare cache.
       try {
-        const cacheResponse = new Response(
-          JSON.stringify(data),
-          {
+        await cache.put(
+          cacheKey,
+          new Response(JSON.stringify(data), {
             headers: {
               "Content-Type": "application/json",
               "Cache-Control": `public, max-age=${cacheMinutes * 60}`
             }
-          }
+          })
         );
-
-        await cache.put(cacheKey, cacheResponse);
-      } catch (e) {
-        // The API response can still be used if caching fails.
-      }
+      } catch (e) {}
 
       return { data, cached: false };
     }
@@ -98,7 +86,7 @@ export default {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "3.0"
+        version: "4.0"
       });
     }
 
@@ -138,12 +126,39 @@ export default {
         }, 400);
       }
 
+      // Request a date range instead of the unsupported last parameter.
+      const today = new Date();
+      const fromDate = new Date(today);
+      fromDate.setUTCDate(fromDate.getUTCDate() - 180);
+
+      const formatDate = date => date.toISOString().slice(0, 10);
+      const from = formatDate(fromDate);
+      const to = formatDate(today);
+
       async function getForm(teamId) {
-        return apiRequest(
+        const apiUrl =
           "https://v3.football.api-sports.io/fixtures?team=" +
-          encodeURIComponent(teamId) + "&last=5",
-          30
-        );
+          encodeURIComponent(teamId) +
+          "&from=" + from +
+          "&to=" + to;
+
+        const result = await apiRequest(apiUrl, 30);
+
+        if (result.error) return result;
+
+        const completed = (result.data.response || [])
+          .filter(match =>
+            ["FT", "AET", "PEN"].includes(match.fixture.status.short)
+          )
+          .sort((a, b) =>
+            new Date(b.fixture.date) - new Date(a.fixture.date)
+          )
+          .slice(0, 5);
+
+        return {
+          data: { response: completed },
+          cached: result.cached
+        };
       }
 
       const [home, away] = await Promise.all([
