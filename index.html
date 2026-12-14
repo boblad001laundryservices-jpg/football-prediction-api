@@ -5,7 +5,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bob_lad AI Football Predictor</title>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:18px;background:#071525;color:white;font-family:Arial,sans-serif}
@@ -24,7 +23,6 @@ button:disabled{opacity:.6}
 .section{color:#20df91;margin-top:25px}
 </style>
 </head>
-
 <body>
 <div class="app">
 <h1>⚽ bob_lad</h1>
@@ -66,7 +64,6 @@ function hasErrors(errors){
 
 function findTeam(list,name){
  const q=name.toLowerCase().trim();
-
  return list.find(x=>x.team.name.toLowerCase()===q)
  ||list.find(x=>x.team.name.toLowerCase().includes(q))
  ||list.find(x=>q.includes(x.team.name.toLowerCase()));
@@ -105,7 +102,6 @@ function analyse(teamId,matches){
 
 function seasonAverage(stat){
  const played=Number(stat?.played||0);
-
  if(!played)return null;
 
  return {
@@ -120,6 +116,13 @@ function calculate(h,a){
  const rho=-0.08;
  const scores=[];
  const matrix=[];
+ let total=0;
+
+ let homeWin=0;
+ let draw=0;
+ let awayWin=0;
+ let btts=0;
+ let under=0;
 
  for(let x=0;x<=10;x++){
   matrix[x]=[];
@@ -135,29 +138,29 @@ function calculate(h,a){
 
    p=Math.max(0,p*tau);
    matrix[x][y]=p;
+   total+=p;
 
    scores.push({score:x+" - "+y,p});
   }
  }
 
- const total=scores.reduce((s,x)=>s+x.p,0);
-
- scores.forEach(x=>x.p/=total);
- scores.sort((x,y)=>y.p-x.p);
-
- let btts=0;
- let under=0;
-
  for(let x=0;x<=10;x++){
   for(let y=0;y<=10;y++){
    const probability=matrix[x][y]/total;
+
+   if(x>y)homeWin+=probability;
+   else if(x===y)draw+=probability;
+   else awayWin+=probability;
 
    if(x>0&&y>0)btts+=probability;
    if(x+y<=2)under+=probability;
   }
  }
 
- /* HALF-TIME ESTIMATES */
+ scores.forEach(x=>x.p/=total);
+ scores.sort((x,y)=>y.p-x.p);
+
+ /* HALF-TIME MODEL */
 
  const halfH=h*.45;
  const halfA=a*.45;
@@ -166,7 +169,6 @@ function calculate(h,a){
  const htOver=1-Math.exp(-halfT)*(1+halfT);
 
  const half=[];
-
  for(let x=0;x<=5;x++){
   for(let y=0;y<=5;y++){
    half.push({
@@ -177,17 +179,42 @@ function calculate(h,a){
  }
 
  const halfTotal=half.reduce((s,x)=>s+x.p,0);
-
  half.forEach(x=>x.p/=halfTotal);
  half.sort((x,y)=>y.p-x.p);
 
+ /* SECOND HALF MODEL */
+
+ const secondH=h*.55;
+ const secondA=a*.55;
+ const secondT=secondH+secondA;
+
+ const secondOver=1-Math.exp(-secondT)*(1+secondT);
+
+ /* BOTH HALVES MUST EACH HAVE AT LEAST 2 GOALS */
+
+ const bothHalvesOver=htOver*secondOver;
+
+ /* CONFIDENCE INDICATOR */
+
+ const strongest=Math.max(homeWin,draw,awayWin);
+
+ let confidence="LOW";
+ if(strongest>=.55)confidence="HIGH";
+ else if(strongest>=.45)confidence="MODERATE";
+
  return {
   scores:scores.slice(0,3),
+  homeWin,
+  draw,
+  awayWin,
+  confidence,
   btts,
   under,
   over:1-under,
   half:half.slice(0,3),
-  htOver
+  htOver,
+  secondOver,
+  bothHalvesOver
  };
 }
 
@@ -290,9 +317,9 @@ async function predict(){
   }
 
   /*
-   * Blend recent five-match averages with season averages.
-   * Recent form receives 65%; season performance receives 35%.
-   */
+   Recent form receives 65%;
+   Season performance receives 35%.
+  */
 
   const homeAttack=hm.attack*.65+hSeasonAvg.attack*.35;
   const homeDefence=hm.defence*.65+hSeasonAvg.defence*.35;
@@ -348,6 +375,15 @@ async function predict(){
    </div>
   `).join("")}
 
+  <h3 class="section">🏅 MATCH RESULT PROBABILITIES</h3>
+
+  <div class="stat">
+  ${ht.team.name} WIN: <b>${pct(p.homeWin)}</b><br>
+  DRAW: <b>${pct(p.draw)}</b><br>
+  ${at.team.name} WIN: <b>${pct(p.awayWin)}</b><br><br>
+  Confidence: <b>${p.confidence}</b>
+  </div>
+
   <h3 class="section">📈 MATCH PREDICTIONS</h3>
 
   <div class="stat">
@@ -361,20 +397,44 @@ async function predict(){
   <div class="stat">
   ${p.half.map(s=>s.score+" ("+pct(s.p)+")").join("<br>")}
   <br><br>
-  HT Over 1.5: ${p.htOver>=.5?"YES":"NO"} (${pct(p.htOver)})
+  First Half Over 1.5:
+  <b>${p.htOver>=.5?"YES":"NO"} (${pct(p.htOver)})</b>
+  </div>
+
+  <h3 class="section">🔥 SECOND HALF PREDICTIONS</h3>
+
+  <div class="stat">
+  Second Half Over 1.5:
+  <b>${p.secondOver>=.5?"YES":"NO"} (${pct(p.secondOver)})</b>
+  </div>
+
+  <h3 class="section">⚡ BOTH HALVES OVER 1.5</h3>
+
+  <div class="stat">
+  First half Over 1.5: ${p.htOver>=.5?"YES":"NO"} (${pct(p.htOver)})<br>
+  Second half Over 1.5: ${p.secondOver>=.5?"YES":"NO"} (${pct(p.secondOver)})<br><br>
+  <span class="score">
+  BOTH HALVES: ${p.bothHalvesOver>=.5?"YES":"NO"}
+  </span><br>
+  Probability: <b>${pct(p.bothHalvesOver)}</b><br>
+  <span class="small">
+  YES means at least 2 goals in the first half AND at least 2 goals in the second half.
+  </span>
   </div>
 
   <p class="small">
-  Model: Dixon-Coles correct-score adjustment with
-  recent form and season averages blended together.
-  Half-time estimates use a Poisson model.
-  Probabilities are statistical estimates, not guarantees.
+  Model: Dixon-Coles correct-score adjustment with recent form
+  and season averages blended together.
+  Match-result probabilities are calculated from the score model.
+  Half-time and second-half estimates use independent Poisson estimates.
+  Both-halves probability assumes the two halves are independent.
+  Confidence is a model indicator, not a guarantee.
+  All probabilities are estimates, not guarantees.
   </p>
   `;
 
  }catch(e){
   result.innerText="Error: "+e.message;
-
  }finally{
   btn.disabled=false;
   btn.innerText="CALCULATE PREDICTION";
