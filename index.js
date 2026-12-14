@@ -24,6 +24,10 @@ export default {
       return reply({ error: "Only GET requests are allowed" }, 405);
     }
 
+    if (!env.API_FOOTBALL_KEY) {
+      return reply({ error: "API key is missing" }, 500);
+    }
+
     const url = new URL(request.url);
     const cache = caches.default;
 
@@ -42,51 +46,51 @@ export default {
         }
       } catch (e) {}
 
-      let response;
-      let data;
-
       try {
-        response = await fetch(apiUrl, {
+        const response = await fetch(apiUrl, {
           headers: {
             "x-apisports-key": env.API_FOOTBALL_KEY
           }
         });
 
-        data = await response.json();
+        const data = await response.json();
+
+        if (!response.ok ||
+            (data.errors && Object.keys(data.errors).length > 0)) {
+          return { error: true, data };
+        }
+
+        try {
+          await cache.put(
+            cacheKey,
+            new Response(JSON.stringify(data), {
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": `public, max-age=${cacheMinutes * 60}`
+              }
+            })
+          );
+        } catch (e) {}
+
+        return { data, cached: false };
+
       } catch (e) {
         return {
           error: true,
-          data: { errors: { message: "Unable to contact football data service" } }
+          data: {
+            errors: {
+              message: "Unable to contact football data service"
+            }
+          }
         };
       }
-
-      if (
-        !response.ok ||
-        (data.errors && Object.keys(data.errors).length > 0)
-      ) {
-        return { error: true, data };
-      }
-
-      try {
-        await cache.put(
-          cacheKey,
-          new Response(JSON.stringify(data), {
-            headers: {
-              "Content-Type": "application/json",
-              "Cache-Control": `public, max-age=${cacheMinutes * 60}`
-            }
-          })
-        );
-      } catch (e) {}
-
-      return { data, cached: false };
     }
 
     if (url.pathname === "/") {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "4.0"
+        version: "5.0"
       });
     }
 
@@ -105,7 +109,7 @@ export default {
 
       if (result.error) {
         return reply({
-          error: "Football data service is temporarily unavailable.",
+          error: "Team search failed",
           details: result.data.errors || result.data
         }, 429);
       }
@@ -126,29 +130,36 @@ export default {
         }, 400);
       }
 
-      // Request a date range instead of the unsupported last parameter.
       const today = new Date();
+
+      // Football season normally starts around July.
+      const season = today.getUTCMonth() >= 6
+        ? today.getUTCFullYear()
+        : today.getUTCFullYear() - 1;
+
       const fromDate = new Date(today);
       fromDate.setUTCDate(fromDate.getUTCDate() - 180);
 
-      const formatDate = date => date.toISOString().slice(0, 10);
-      const from = formatDate(fromDate);
-      const to = formatDate(today);
+      const from = fromDate.toISOString().slice(0, 10);
+      const to = today.toISOString().slice(0, 10);
 
       async function getForm(teamId) {
         const apiUrl =
           "https://v3.football.api-sports.io/fixtures?team=" +
           encodeURIComponent(teamId) +
           "&from=" + from +
-          "&to=" + to;
+          "&to=" + to +
+          "&season=" + season;
 
-        const result = await apiRequest(apiUrl, 30);
+        const result = await apiRequest(apiUrl, 60);
 
         if (result.error) return result;
 
         const completed = (result.data.response || [])
           .filter(match =>
-            ["FT", "AET", "PEN"].includes(match.fixture.status.short)
+            ["FT", "AET", "PEN"].includes(
+              match.fixture.status.short
+            )
           )
           .sort((a, b) =>
             new Date(b.fixture.date) - new Date(a.fixture.date)
@@ -161,20 +172,27 @@ export default {
         };
       }
 
-      const [home, away] = await Promise.all([
-        getForm(homeId),
-        getForm(awayId)
-      ]);
+      // Request teams one after another.
+      const home = await getForm(homeId);
 
-      if (home.error || away.error) {
+      if (home.error) {
         return reply({
-          error: "Football data service is temporarily unavailable.",
-          home: home.data?.errors || {},
-          away: away.data?.errors || {}
+          error: "Home team data request failed",
+          home: home.data.errors || home.data
+        }, 429);
+      }
+
+      const away = await getForm(awayId);
+
+      if (away.error) {
+        return reply({
+          error: "Away team data request failed",
+          away: away.data.errors || away.data
         }, 429);
       }
 
       return reply({
+        season,
         home: home.data.response || [],
         away: away.data.response || [],
         cached: home.cached && away.cached
