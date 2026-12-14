@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bob_lad AI Football Predictor</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:18px;background:#071525;color:white;font-family:Arial,sans-serif}
@@ -13,39 +14,60 @@ h1{text-align:center;color:#20df91;font-size:34px}
 .subtitle{text-align:center;color:#b9c7d5}
 .card{background:#13263b;padding:18px;border-radius:14px;margin-top:18px}
 label{display:block;margin-top:15px}
-input{width:100%;padding:14px;margin-top:8px;border:0;border-radius:8px;font-size:16px}
+select{width:100%;padding:14px;margin-top:8px;border:0;border-radius:8px;font-size:16px;background:white;color:#13263b}
 button{width:100%;padding:15px;background:#20df91;border:0;border-radius:8px;margin-top:20px;font-size:17px;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.6}
+button:disabled{opacity:.6;cursor:not-allowed}
+select:disabled{opacity:.6}
 #result{margin-top:20px;line-height:1.7;overflow-wrap:anywhere}
 .stat{background:#203950;padding:12px;border-radius:9px;margin:9px 0}
 .score{color:#20df91;font-weight:bold;font-size:20px}
 .small{font-size:12px;color:#b9c7d5}
 .section{color:#20df91;margin-top:25px}
 .good{color:#20df91;font-weight:bold}
-.warning{color:#ffd166}
+.warning{color:#ffd166;font-weight:bold}
+.status{font-size:13px;color:#b9c7d5;margin-top:8px}
 </style>
 </head>
+
 <body>
 <div class="app">
+
 <h1>⚽ bob_lad</h1>
 <p class="subtitle">AI FOOTBALL PREDICTOR</p>
 
 <div class="card">
-<h3>Choose your teams</h3>
+
+<h3>Choose your competition and teams</h3>
+
+<label>Competition</label>
+<select id="competition">
+<option value="">Loading competitions...</option>
+</select>
+<div id="competitionStatus" class="status">Connecting to football data...</div>
 
 <label>Home Team</label>
-<input id="home" placeholder="e.g. Arsenal">
+<select id="home" disabled>
+<option value="">Choose home team</option>
+</select>
 
 <label>Away Team</label>
-<input id="away" placeholder="e.g. Chelsea">
+<select id="away" disabled>
+<option value="">Choose away team</option>
+</select>
 
-<button id="predictBtn" onclick="predict()">CALCULATE PREDICTION</button>
+<button id="predictBtn" onclick="predict()" disabled>
+CALCULATE PREDICTION
+</button>
+
 <div id="result"></div>
+
 </div>
 </div>
 
 <script>
 const API="https://football-prediction-api.boblad001laundryservices.workers.dev";
+
+let currentTeams=[];
 
 function poisson(k,lambda){
  let p=Math.exp(-lambda);
@@ -75,14 +97,6 @@ function escapeHTML(value){
  '"':"&quot;",
  "'":"&#39;"
  })[c]);
-}
-
-function findTeam(list,name){
- const q=name.toLowerCase().trim();
-
- return list.find(x=>x.team.name.toLowerCase()===q)
- ||list.find(x=>x.team.name.toLowerCase().includes(q))
- ||list.find(x=>q.includes(x.team.name.toLowerCase()));
 }
 
 function analyse(teamId,matches){
@@ -252,6 +266,160 @@ async function getJSON(url){
  return data;
 }
 
+/* LOAD COMPETITIONS */
+
+async function loadCompetitions(){
+ const competitionSelect=document.getElementById("competition");
+ const status=document.getElementById("competitionStatus");
+
+ try{
+  status.innerText="Loading competitions from SportAPI...";
+
+  const data=await getJSON(API+"/api/leagues");
+  const countries=data.competitions||[];
+
+  if(!countries.length){
+   throw new Error("No competitions were returned by the API.");
+  }
+
+  competitionSelect.innerHTML='<option value="">Choose a competition</option>';
+
+  let count=0;
+
+  countries.forEach(country=>{
+   const leagues=country.leagues||[];
+
+   if(!leagues.length)return;
+
+   const group=document.createElement("optgroup");
+   group.label=country.country||"Other competitions";
+
+   leagues.forEach(league=>{
+    if(!league.id||!league.name)return;
+
+    const option=document.createElement("option");
+    option.value=league.id;
+    option.textContent=league.name+
+      (league.teams_count?" ("+league.teams_count+" teams)":"");
+
+    option.dataset.name=league.name;
+    group.appendChild(option);
+    count++;
+   });
+
+   if(group.children.length){
+    competitionSelect.appendChild(group);
+   }
+  });
+
+  if(!count){
+   throw new Error("No valid competitions were found.");
+  }
+
+  status.innerText=count+" competitions loaded. Select a competition.";
+
+  competitionSelect.disabled=false;
+
+ }catch(error){
+  competitionSelect.innerHTML='<option value="">Could not load competitions</option>';
+  status.innerText="Error loading competitions: "+error.message;
+ }
+}
+
+/* LOAD TEAMS FOR SELECTED COMPETITION */
+
+async function loadCompetitionTeams(){
+ const competitionSelect=document.getElementById("competition");
+ const homeSelect=document.getElementById("home");
+ const awaySelect=document.getElementById("away");
+ const status=document.getElementById("competitionStatus");
+ const btn=document.getElementById("predictBtn");
+
+ const competitionId=competitionSelect.value;
+
+ currentTeams=[];
+ homeSelect.disabled=true;
+ awaySelect.disabled=true;
+ btn.disabled=true;
+
+ homeSelect.innerHTML='<option value="">Choose home team</option>';
+ awaySelect.innerHTML='<option value="">Choose away team</option>';
+
+ if(!competitionId){
+  status.innerText="Select a competition first.";
+  return;
+ }
+
+ try{
+  status.innerText="Loading teams...";
+
+  const data=await getJSON(API+"/api/leagues/"+encodeURIComponent(competitionId));
+  const competition=data.competition||data;
+  const teams=competition.teams||[];
+
+  if(!teams.length){
+   throw new Error("No teams were found for this competition.");
+  }
+
+  currentTeams=teams.filter(team=>team.id&&team.name);
+
+  if(!currentTeams.length){
+   throw new Error("The competition did not return valid team IDs.");
+  }
+
+  fillTeamSelect(homeSelect,"Choose home team");
+  fillTeamSelect(awaySelect,"Choose away team");
+
+  homeSelect.disabled=false;
+  awaySelect.disabled=false;
+
+  status.innerText=
+   (competition.name||"Competition")+" — "+
+   currentTeams.length+" teams loaded. Choose both teams.";
+
+ }catch(error){
+  status.innerText="Error loading teams: "+error.message;
+ }
+}
+
+function fillTeamSelect(select,placeholder){
+ select.innerHTML="";
+
+ const first=document.createElement("option");
+ first.value="";
+ first.textContent=placeholder;
+ select.appendChild(first);
+
+ currentTeams.forEach(team=>{
+  const option=document.createElement("option");
+  option.value=team.id;
+  option.textContent=team.name;
+  select.appendChild(option);
+ });
+}
+
+/* PREVENT SELECTING THE SAME TEAM TWICE */
+
+function checkTeamSelections(){
+ const home=document.getElementById("home");
+ const away=document.getElementById("away");
+ const btn=document.getElementById("predictBtn");
+
+ if(home.value&&away.value&&home.value===away.value){
+  away.value="";
+  document.getElementById("competitionStatus").innerText=
+   "Choose a different away team.";
+ }
+
+ btn.disabled=!(home.value&&away.value);
+}
+
+/* PAGE EVENTS */
+
+document.getElementById("competition").addEventListener("change",loadCompetitionTeams);
+document.getElementById("home").addEventListener("change",checkTeamSelections);
+document.getElementById("away").addEventListener("change",checkTeamSelections);
+
 function seasonHTML(name,data){
  const s=data.statistics||{};
 
@@ -403,52 +571,47 @@ function higherSelections(p){
  return selections.sort((a,b)=>b.p-a.p).slice(0,3);
 }
 
+/* MAIN PREDICTION */
+
 async function predict(){
- const home=document.getElementById("home").value.trim();
- const away=document.getElementById("away").value.trim();
+ const homeId=document.getElementById("home").value;
+ const awayId=document.getElementById("away").value;
+
+ const homeOption=document.getElementById("home").selectedOptions[0];
+ const awayOption=document.getElementById("away").selectedOptions[0];
+
+ const homeName=homeOption?homeOption.textContent:"";
+ const awayName=awayOption?awayOption.textContent:"";
+
  const result=document.getElementById("result");
  const btn=document.getElementById("predictBtn");
 
- if(!home||!away){
-  result.innerText="Enter both team names.";
+ if(!homeId||!awayId){
+  result.innerText="Select a competition, home team and away team.";
   return;
  }
 
- if(home.toLowerCase()===away.toLowerCase()){
+ if(String(homeId)===String(awayId)){
   result.innerText="Choose two different teams.";
   return;
  }
 
  btn.disabled=true;
  btn.innerText="ANALYSING...";
- result.innerText="Searching for teams...";
+ result.innerText="Loading recent form, season statistics, league averages and H2H history...";
 
  try{
-  const [hd,ad]=await Promise.all([
-   getJSON(API+"/api/teams?search="+encodeURIComponent(home)),
-   getJSON(API+"/api/teams?search="+encodeURIComponent(away))
-  ]);
-
-  const ht=findTeam(hd.response||[],home);
-  const at=findTeam(ad.response||[],away);
-
-  if(!ht||!at){
-   throw new Error("Team not found. Check the official team name.");
-  }
-
-  result.innerText="Loading recent form, season statistics, league averages and H2H history...";
-
   const [data,homeSeason,awaySeason,h2h,homeLeagueAverage,awayLeagueAverage]=await Promise.all([
-   getJSON(API+"/api/form?homeId="+ht.team.id+"&awayId="+at.team.id),
-   getJSON(API+"/api/season?teamId="+ht.team.id),
-   getJSON(API+"/api/season?teamId="+at.team.id),
-   getJSON(API+"/api/h2h?homeId="+ht.team.id+"&awayId="+at.team.id).catch(()=>null),
-   getJSON(API+"/api/league-average?teamId="+ht.team.id).catch(()=>null),
-   getJSON(API+"/api/league-average?teamId="+at.team.id).catch(()=>null)
+   getJSON(API+"/api/form?homeId="+encodeURIComponent(homeId)+"&awayId="+encodeURIComponent(awayId)),
+   getJSON(API+"/api/season?teamId="+encodeURIComponent(homeId)),
+   getJSON(API+"/api/season?teamId="+encodeURIComponent(awayId)),
+   getJSON(API+"/api/h2h?homeId="+encodeURIComponent(homeId)+"&awayId="+encodeURIComponent(awayId)).catch(()=>null),
+   getJSON(API+"/api/league-average?teamId="+encodeURIComponent(homeId)).catch(()=>null),
+   getJSON(API+"/api/league-average?teamId="+encodeURIComponent(awayId)).catch(()=>null)
   ]);
 
-  const hm=analyse(ht.team.id,data.home||[]);
-  const am=analyse(at.team.id,data.away||[]);
+  const hm=analyse(homeId,data.home||[]);
+  const am=analyse(awayId,data.away||[]);
 
   if(!hm.games||!am.games){
    throw new Error("Not enough completed match data for one or both teams.");
@@ -475,14 +638,14 @@ async function predict(){
   const p=calculate(homeGoals,awayGoals);
   const homeStrength=teamStrength(hs,hm);
   const awayStrength=teamStrength(as,am);
-  const verdict=matchVerdict(p,ht.team.name,at.team.name);
+  const verdict=matchVerdict(p,homeName,awayName);
   const higher=higherSelections(p);
 
   result.innerHTML=`
   <h3 class="section">📊 RECENT TEAM FORM</h3>
 
   <div class="stat">
-  <b>${escapeHTML(ht.team.name)}</b><br>
+  <b>${escapeHTML(homeName)}</b><br>
   Form: ${hm.form}<br>
   Matches: ${hm.games}<br>
   Goals scored: ${hm.scored}<br>
@@ -492,7 +655,7 @@ async function predict(){
   </div>
 
   <div class="stat">
-  <b>${escapeHTML(at.team.name)}</b><br>
+  <b>${escapeHTML(awayName)}</b><br>
   Form: ${am.form}<br>
   Matches: ${am.games}<br>
   Goals scored: ${am.scored}<br>
@@ -502,25 +665,24 @@ async function predict(){
   </div>
 
   <h3 class="section">🏆 SEASON STATISTICS</h3>
-  ${seasonHTML(ht.team.name,homeSeason)}
-  ${seasonHTML(at.team.name,awaySeason)}
+  ${seasonHTML(homeName,homeSeason)}
+  ${seasonHTML(awayName,awaySeason)}
 
-  ${leagueAverageHTML(homeLeagueAverage,awayLeagueAverage,ht.team.name,at.team.name)}
+  ${leagueAverageHTML(homeLeagueAverage,awayLeagueAverage,homeName,awayName)}
 
-  <h3 class="section">🤝 HEAD-TO-HEAD</h3>
   ${h2hHTML(h2h)}
 
   <h3 class="section">💪 TEAM STRENGTH COMPARISON</h3>
   <div class="stat">
-  ${escapeHTML(ht.team.name)}: <span class="score">${homeStrength}/100</span><br>
-  ${escapeHTML(at.team.name)}: <span class="score">${awayStrength}/100</span><br>
+  ${escapeHTML(homeName)}: <span class="score">${homeStrength}/100</span><br>
+  ${escapeHTML(awayName)}: <span class="score">${awayStrength}/100</span><br>
   <p class="small">Strength scores are model estimates based on league points, recent form and goal difference.</p>
   </div>
 
   <h3 class="section">⚽ EXPECTED GOALS</h3>
   <div class="stat">
-  ${escapeHTML(ht.team.name)}: <b>${homeGoals.toFixed(2)}</b><br>
-  ${escapeHTML(at.team.name)}: <b>${awayGoals.toFixed(2)}</b>
+  ${escapeHTML(homeName)}: <b>${homeGoals.toFixed(2)}</b><br>
+  ${escapeHTML(awayName)}: <b>${awayGoals.toFixed(2)}</b>
   </div>
 
   <h3 class="section">🏆 TOP 3 CORRECT SCORES</h3>
@@ -530,9 +692,9 @@ async function predict(){
 
   <h3 class="section">📈 MATCH WINNER PROBABILITIES</h3>
   <div class="stat">
-  ${escapeHTML(ht.team.name)} Win: <b>${pct(p.homeWin)}</b><br>
+  ${escapeHTML(homeName)} Win: <b>${pct(p.homeWin)}</b><br>
   Draw: <b>${pct(p.draw)}</b><br>
-  ${escapeHTML(at.team.name)} Win: <b>${pct(p.awayWin)}</b><br><br>
+  ${escapeHTML(awayName)} Win: <b>${pct(p.awayWin)}</b><br><br>
   Confidence: <span class="${verdict.confidence==="LOW"?"warning":"good"}">${verdict.confidence}</span>
   </div>
 
@@ -541,51 +703,4 @@ async function predict(){
   BTTS — ${p.btts>=.5?"YES":"NO"}: ${pct(p.btts)}<br>
   Over 1.5 Goals: ${pct(p.over15)}<br>
   Over 2.5 Goals: ${pct(p.over25)}<br>
-  Under 3.5 Goals: ${pct(p.under35)}
-  </div>
-
-  <h3 class="section">⏱️ HALF-TIME PREDICTIONS</h3>
-  <div class="stat">
-  ${p.half.map(s=>s.score+" — "+pct(s.p)).join("<br>")}
-  <br><br>
-  HT Over 1.5: ${p.htOver15>=.5?"YES":"NO"} (${pct(p.htOver15)})
-  </div>
-
-  <h3 class="section">⚡ SECOND-HALF PREDICTIONS</h3>
-  <div class="stat">
-  Second Half Over 1.5: ${p.secondOver15>=.5?"YES":"NO"} (${pct(p.secondOver15)})<br>
-  Both Halves Over 1.5: ${p.bothHalvesOver>=.5?"YES":"NO"} (${pct(p.bothHalvesOver)})
-  </div>
-
-  <h3 class="section">⭐ TOP 3 HIGHER-PROBABILITY SELECTIONS</h3>
-  ${higher.map((s,i)=>`
-  <div class="stat">${i+1}. <b>${s.name}</b><br>
-  Probability: <span class="score">${pct(s.p)}</span></div>
-  `).join("")}
-
-  <h3 class="section">🤖 FINAL AI MATCH VERDICT</h3>
-  <div class="stat">
-  Strongest predicted result: <span class="score">${escapeHTML(verdict.best.name)}</span><br>
-  Model probability: <b>${pct(verdict.best.p)}</b><br>
-  Confidence level: <b>${verdict.confidence}</b><br>
-  Stronger team rating: <b>${homeStrength===awayStrength?"Both teams are level":homeStrength>awayStrength?escapeHTML(ht.team.name):escapeHTML(at.team.name)}</b>
-  </div>
-
-  <p class="small">
-  Model: Dixon-Coles correct-score adjustment, recent form and season averages.
-  Half-time and second-half estimates use Poisson distributions.
-  Strength and confidence are model estimates. Probabilities are not guarantees.
-  Historical H2H coverage depends on matches available from the data provider.
-  </p>
-  `;
-
- }catch(e){
-  result.innerText="Error: "+e.message;
- }finally{
-  btn.disabled=false;
-  btn.innerText="CALCULATE PREDICTION";
- }
-}
-</script>
-</body>
-</html>
+  Under 3
