@@ -7,12 +7,13 @@ export default {
       "Access-Control-Allow-Headers": "Content-Type"
     };
 
-    const reply = (data, status = 200) =>
+    const reply = (data, status = 200, extra = {}) =>
       new Response(JSON.stringify(data), {
         status,
         headers: {
           ...cors,
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          ...extra
         }
       });
 
@@ -29,32 +30,52 @@ export default {
 
     async function apiRequest(apiUrl, cacheMinutes) {
       const cacheKey = new Request(
-        new URL("/__cache" + new URL(apiUrl).pathname +
-          new URL(apiUrl).search, url.origin).toString()
+        url.origin + "/__cache?url=" + encodeURIComponent(apiUrl)
       );
 
-      const cached = await cache.match(cacheKey);
+      // Check Cloudflare cache first.
+      try {
+        const cached = await cache.match(cacheKey);
 
-      if (cached) {
+        if (cached) {
+          return {
+            data: await cached.json(),
+            cached: true
+          };
+        }
+      } catch (e) {
+        // Continue to the API if cache is unavailable.
+      }
+
+      // Request data from API-Football.
+      let response;
+      let data;
+
+      try {
+        response = await fetch(apiUrl, {
+          headers: {
+            "x-apisports-key": env.API_FOOTBALL_KEY
+          }
+        });
+
+        data = await response.json();
+      } catch (e) {
         return {
-          data: await cached.json(),
-          cached: true
+          data: { errors: { message: "Unable to contact football data service" } },
+          error: true
         };
       }
 
-      const response = await fetch(apiUrl, {
-        headers: {
-          "x-apisports-key": env.API_FOOTBALL_KEY
-        }
-      });
+      const failed =
+        !response.ok ||
+        (data.errors && Object.keys(data.errors).length > 0);
 
-      const data = await response.json();
-
-      if (!response.ok || data.errors?.rateLimit) {
+      if (failed) {
         return { data, error: true };
       }
 
-      if (!data.errors || Object.keys(data.errors).length === 0) {
+      // Save successful results in Cloudflare cache.
+      try {
         const cacheResponse = new Response(
           JSON.stringify(data),
           {
@@ -66,6 +87,8 @@ export default {
         );
 
         await cache.put(cacheKey, cacheResponse);
+      } catch (e) {
+        // The API response can still be used if caching fails.
       }
 
       return { data, cached: false };
@@ -75,7 +98,7 @@ export default {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "2.0"
+        version: "3.0"
       });
     }
 
@@ -92,7 +115,17 @@ export default {
         360
       );
 
-      return reply(result.data, result.error ? 429 : 200);
+      if (result.error) {
+        return reply({
+          error: "Football data service is temporarily unavailable.",
+          details: result.data.errors || result.data
+        }, 429);
+      }
+
+      return reply({
+        response: result.data.response || [],
+        cached: result.cached
+      });
     }
 
     if (url.pathname === "/api/form") {
@@ -106,8 +139,9 @@ export default {
       }
 
       async function getForm(teamId) {
-        return await apiRequest(
-          `https://v3.football.api-sports.io/fixtures?team=${encodeURIComponent(teamId)}&last=5`,
+        return apiRequest(
+          "https://v3.football.api-sports.io/fixtures?team=" +
+          encodeURIComponent(teamId) + "&last=5",
           30
         );
       }
@@ -119,24 +153,10 @@ export default {
 
       if (home.error || away.error) {
         return reply({
-          error: "Football data service is temporarily unavailable. Please wait and try again.",
+          error: "Football data service is temporarily unavailable.",
           home: home.data?.errors || {},
           away: away.data?.errors || {}
         }, 429);
-      }
-
-      if (
-        home.data.errors &&
-        Object.keys(home.data.errors).length > 0
-      ) {
-        return reply({ error: home.data.errors }, 502);
-      }
-
-      if (
-        away.data.errors &&
-        Object.keys(away.data.errors).length > 0
-      ) {
-        return reply({ error: away.data.errors }, 502);
       }
 
       return reply({
