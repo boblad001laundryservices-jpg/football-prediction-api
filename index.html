@@ -17,9 +17,11 @@ h1{text-align:center;color:#20df91;font-size:27px;margin:8px 0}
 h2{font-size:18px;color:#20df91;margin:0 0 14px}
 h3{font-size:15px;color:#20df91;margin:16px 0 8px}
 label{display:block;font-size:13px;color:#b9cbd9;margin:12px 0 6px}
-select,button{width:100%;padding:13px;border-radius:9px;border:1px solid #34516a;background:#071a2b;color:white;font-size:15px}
+select,input,button{width:100%;padding:13px;border-radius:9px;border:1px solid #34516a;background:#071a2b;color:white;font-size:15px}
 select:disabled,button:disabled{opacity:.45}
 button{border:0;background:#20df91;color:#062318;font-weight:bold;cursor:pointer;margin-top:14px}
+button.secondary{background:#29465e;color:white}
+button.save{background:#20df91;color:#062318}
 .status{font-size:12px;color:#a9bdcf;margin-top:8px;line-height:1.5}
 .result{line-height:1.6;font-size:14px}
 .score-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
@@ -33,12 +35,19 @@ button{border:0;background:#20df91;color:#062318;font-weight:bold;cursor:pointer
 .good{color:#20df91}
 hr{border:0;border-top:1px solid #29465e;margin:14px 0}
 .muted{color:#a9bdcf}
-@media(max-width:380px){body{padding:10px}.score-grid{gap:5px}.score{padding:9px 3px}}
+.fixture-box{background:#071a2b;border:1px solid #29465e;border-radius:10px;padding:12px;margin-top:12px}
+.accuracy-value{font-size:23px!important}
+@media(max-width:380px){
+ body{padding:10px}
+ .score-grid{gap:5px}
+ .score{padding:9px 3px}
+}
 </style>
 </head>
 
 <body>
 <div class="app">
+
 <h1>⚽ bob_lad</h1>
 <div class="subtitle">AI FOOTBALL PREDICTOR</div>
 
@@ -61,20 +70,39 @@ hr{border:0;border-top:1px solid #29465e;margin:14px 0}
 <option value="">Choose away team</option>
 </select>
 
+<label for="matchDate">Match date</label>
+<input type="date" id="matchDate">
+
+<div class="status">
+Choose the date on which the match is scheduled. The app will check the fixture before allowing you to save a prediction.
+</div>
+
 <button id="predictBtn" type="button" disabled>CALCULATE PREDICTION</button>
 <div id="result" class="result"></div>
+</div>
+
+<div class="card">
+<h2>🎯 PREDICTION ACCURACY TRACKER</h2>
+<div id="accuracyStatus" class="status">Loading prediction accuracy...</div>
+<div id="accuracyDashboard"></div>
+<button id="refreshAccuracy" class="secondary" type="button">REFRESH ACCURACY</button>
 </div>
 
 <div class="status" style="text-align:center;margin:20px 0">
 bob_lad AI Football Predictor
 </div>
+
 </div>
 
 <script>
 "use strict";
 
 const API="https://football-prediction-api.boblad001laundryservices.workers.dev";
+
 let currentTeams=[];
+let latestPrediction=null;
+let verifiedFixture=null;
+let predictionSaved=false;
 
 const $=id=>document.getElementById(id);
 
@@ -105,6 +133,21 @@ function firstNumber(...values){
   return null;
 }
 
+function localDate(){
+  const parts=new Intl.DateTimeFormat("en-CA",{
+    timeZone:"Africa/Lagos",
+    year:"numeric",
+    month:"2-digit",
+    day:"2-digit"
+  }).formatToParts(new Date());
+
+  const values={};
+  parts.forEach(part=>values[part.type]=part.value);
+  return values.year+"-"+values.month+"-"+values.day;
+}
+
+$("matchDate").value=localDate();
+
 async function getJSON(url){
   const response=await fetch(url,{
     method:"GET",
@@ -121,6 +164,31 @@ async function getJSON(url){
 
   if(data?.errors&&(Array.isArray(data.errors)?data.errors.length:Object.keys(data.errors).length)){
     throw new Error(typeof data.errors==="string"?data.errors:JSON.stringify(data.errors));
+  }
+
+  return data;
+}
+
+async function postJSON(url,body){
+  const response=await fetch(url,{
+    method:"POST",
+    headers:{
+      "Accept":"application/json",
+      "Content-Type":"application/json"
+    },
+    body:JSON.stringify(body)
+  });
+
+  let data;
+  try{data=await response.json();}
+  catch(e){throw new Error("The server returned an invalid response.");}
+
+  if(!response.ok){
+    throw new Error(data?.message||data?.error||"Save failed: "+response.status);
+  }
+
+  if(data?.success===false||data?.error){
+    throw new Error(data.message||data.error||"The server could not save this prediction.");
   }
 
   return data;
@@ -207,6 +275,8 @@ async function loadCompetitionTeams(){
   home.disabled=true;
   away.disabled=true;
   button.disabled=true;
+  latestPrediction=null;
+  verifiedFixture=null;
 
   home.innerHTML='<option value="">Choose home team</option>';
   away.innerHTML='<option value="">Choose away team</option>';
@@ -248,9 +318,18 @@ async function loadCompetitionTeams(){
   }
 }
 
+function clearPreviousPrediction(){
+  latestPrediction=null;
+  verifiedFixture=null;
+  predictionSaved=false;
+  $("result").innerHTML="";
+}
+
 function checkTeamSelections(){
   const home=$("home").value;
   const away=$("away").value;
+
+  clearPreviousPrediction();
 
   $("predictBtn").disabled=!home||!away||home===away;
 
@@ -262,7 +341,12 @@ function checkTeamSelections(){
 $("competition").addEventListener("change",loadCompetitionTeams);
 $("home").addEventListener("change",checkTeamSelections);
 $("away").addEventListener("change",checkTeamSelections);
+
+$("matchDate").addEventListener("change",clearPreviousPrediction);
+
 $("predictBtn").addEventListener("click",predict);
+
+$("refreshAccuracy").addEventListener("click",loadAccuracy);
 
 /* MATCH DATA */
 
@@ -275,6 +359,7 @@ function getMatches(data){
     data?.response,
     data?.data?.matches,
     data?.data?.fixtures,
+    data?.data?.response,
     data?.data
   ];
 
@@ -291,13 +376,14 @@ function matchGoals(match,side){
 
 function matchTeamId(match,side){
   return side==="home"
-    ?match?.teams?.home?.id??match?.home_id??match?.home_team_id
-    :match?.teams?.away?.id??match?.away_id??match?.away_team_id;
+    ?match?.teams?.home?.id??match?.home_id??match?.home_team_id??match?.home?.id
+    :match?.teams?.away?.id??match?.away_id??match?.away_team_id??match?.away?.id;
 }
 
 function isMatchFinished(match){
   const status=String(
     match?.fixture?.status?.short||
+    match?.status?.short||
     match?.status||
     match?.status_short||
     ""
@@ -538,7 +624,6 @@ function over15Probability(expectedGoals){
 function calculateHalfGoals(homeLambda,awayLambda){
   const totalExpected=homeLambda+awayLambda;
 
-  // Approximate goal distribution: 45% first half, 55% second half.
   const firstHalfExpected=totalExpected*0.45;
   const secondHalfExpected=totalExpected*0.55;
 
@@ -594,8 +679,6 @@ function outcomeText(result){
   ).join("<br>");
 }
 
-/* HEAD-TO-HEAD HISTORY */
-
 function h2hHTML(data){
   const root=unwrap(data);
 
@@ -612,10 +695,7 @@ function h2hHTML(data){
     [];
 
   if(!Array.isArray(meetings)||!meetings.length){
-    return `
-      <p class="muted">
-        No completed head-to-head history was returned by the API.
-      </p>`;
+    return `<p class="muted">No completed head-to-head history was returned by the API.</p>`;
   }
 
   const sorted=[...meetings].sort((a,b)=>{
@@ -626,53 +706,25 @@ function h2hHTML(data){
 
   return `
     <p>Previous meetings found: <b>${meetings.length}</b></p>
-
     ${sorted.slice(0,10).map(match=>{
-      const home=
-        match.homeTeam||
-        match.home_team||
-        match.home||
-        match.teams?.home?.name||
-        match.fixture?.teams?.home?.name||
-        "Home";
+      const home=match.homeTeam||match.home_team||match.home||
+        match.teams?.home?.name||match.fixture?.teams?.home?.name||"Home";
 
-      const away=
-        match.awayTeam||
-        match.away_team||
-        match.away||
-        match.teams?.away?.name||
-        match.fixture?.teams?.away?.name||
-        "Away";
+      const away=match.awayTeam||match.away_team||match.away||
+        match.teams?.away?.name||match.fixture?.teams?.away?.name||"Away";
 
-      const hg=firstNumber(
-        match.homeScore,
-        match.home_score,
-        match.homeGoals,
-        match.goals?.home,
-        match.score?.home,
-        match.scores?.home,
-        match.fixture?.score?.home
-      );
+      const hg=firstNumber(match.homeScore,match.home_score,match.homeGoals,
+        match.goals?.home,match.score?.home,match.scores?.home,match.fixture?.score?.home);
 
-      const ag=firstNumber(
-        match.awayScore,
-        match.away_score,
-        match.awayGoals,
-        match.goals?.away,
-        match.score?.away,
-        match.scores?.away,
-        match.fixture?.score?.away
-      );
+      const ag=firstNumber(match.awayScore,match.away_score,match.awayGoals,
+        match.goals?.away,match.score?.away,match.scores?.away,match.fixture?.score?.away);
 
       const date=match.fixture?.date||match.date||match.datetime;
-
       let dateText="Date unavailable";
 
       if(date){
         const parsed=new Date(date);
-        if(!Number.isNaN(parsed.getTime())){
-          dateText=parsed.toLocaleDateString();
-        }
+        if(!Number.isNaN(parsed.getTime()))dateText=parsed.toLocaleDateString();
       }
 
       return `
@@ -680,9 +732,7 @@ function h2hHTML(data){
           <div class="muted">${escapeHTML(dateText)}</div>
           <strong>
             ${escapeHTML(typeof home==="object"?home.name||"Home":home)}
-            ${hg===null?"?":hg}
-            -
-            ${ag===null?"?":ag}
+            ${hg===null?"?":hg} - ${ag===null?"?":ag}
             ${escapeHTML(typeof away==="object"?away.name||"Away":away)}
           </strong>
         </div>`;
@@ -712,17 +762,14 @@ function leagueAverageHTML(average){
         <div class="stat">Average goals per match
           <strong>${average.goalsPerMatch.toFixed(2)}</strong>
         </div>`:""}
-
       ${average.goalsPerTeam!==null?`
         <div class="stat">Average goals per team
           <strong>${average.goalsPerTeam.toFixed(2)}</strong>
         </div>`:""}
-
       ${average.homeAverage!==null?`
         <div class="stat">Home-team average
           <strong>${average.homeAverage.toFixed(2)}</strong>
         </div>`:""}
-
       ${average.awayAverage!==null?`
         <div class="stat">Away-team average
           <strong>${average.awayAverage.toFixed(2)}</strong>
@@ -730,11 +777,281 @@ function leagueAverageHTML(average){
     </div>`;
 }
 
+/* UPCOMING FIXTURE VERIFICATION */
+
+function fixtureId(match){
+  return match?.fixture?.id||
+    match?.fixture_id||
+    match?.fixtureId||
+    match?.id||
+    null;
+}
+
+function fixtureKickoff(match){
+  return match?.fixture?.date||
+    match?.kickoff_utc||
+    match?.kickoff||
+    match?.datetime||
+    match?.date||
+    null;
+}
+
+function fixtureStatus(match){
+  return String(
+    match?.fixture?.status?.short||
+    match?.status?.short||
+    match?.status||
+    match?.status_short||
+    ""
+  ).toUpperCase();
+}
+
+function fixtureTeamName(match,side){
+  return side==="home"
+    ?match?.teams?.home?.name||match?.home_team||match?.homeTeam||match?.home?.name
+    :match?.teams?.away?.name||match?.away_team||match?.awayTeam||match?.away?.name;
+}
+
+async function findUpcomingFixture(homeId,awayId,date){
+  const data=await getJSON(API+"/api/fixtures/date/"+encodeURIComponent(date));
+  const fixtures=getMatches(data);
+
+  if(!fixtures.length){
+    throw new Error("No fixtures were returned for "+date+".");
+  }
+
+  const fixture=fixtures.find(match=>
+    String(matchTeamId(match,"home"))===String(homeId)&&
+    String(matchTeamId(match,"away"))===String(awayId)
+  );
+
+  if(!fixture){
+    throw new Error("The selected teams were not found playing each other on "+date+". Check the date and teams.");
+  }
+
+  const id=fixtureId(fixture);
+  const kickoff=fixtureKickoff(fixture);
+
+  if(!id||!kickoff){
+    throw new Error("The fixture was found, but its ID or kickoff time is missing. It cannot be saved safely.");
+  }
+
+  const kickoffDate=new Date(kickoff);
+
+  if(Number.isNaN(kickoffDate.getTime())){
+    throw new Error("The fixture kickoff time could not be verified.");
+  }
+
+  if(kickoffDate.getTime()<=Date.now()){
+    throw new Error("This match has already started or is in the past. Only upcoming fixtures can be saved.");
+  }
+
+  const status=fixtureStatus(fixture);
+
+  if(["LIVE","1H","2H","HT","ET","P","FT","AET","PEN","PENS","FINISHED","COMPLETED"].includes(status)){
+    throw new Error("This fixture is already in progress or finished. Saving is disabled.");
+  }
+
+  return {
+    id:String(id),
+    kickoff:kickoffDate.toISOString(),
+    homeName:fixtureTeamName(fixture,"home")||$("home").selectedOptions[0]?.textContent,
+    awayName:fixtureTeamName(fixture,"away")||$("away").selectedOptions[0]?.textContent,
+    competition:fixture?.league?.name||$("competition").selectedOptions[0]?.textContent||"Unknown competition"
+  };
+}
+
+/* SAVE PREDICTION */
+
+async function savePrediction(){
+  if(!latestPrediction||!verifiedFixture){
+    alert("Calculate a prediction and verify an upcoming fixture first.");
+    return;
+  }
+
+  if(predictionSaved){
+    alert("This prediction has already been saved.");
+    return;
+  }
+
+  const button=$("savePredictionBtn");
+  if(!button)return;
+
+  button.disabled=true;
+  button.textContent="SAVING PREDICTION...";
+
+  const payload={
+    fixtureId:verifiedFixture.id,
+    homeId:String($("home").value),
+    awayId:String($("away").value),
+    kickoff:verifiedFixture.kickoff,
+    homeTeam:verifiedFixture.homeName,
+    awayTeam:verifiedFixture.awayName,
+    competition:verifiedFixture.competition,
+
+    scorePicks:latestPrediction.result.scores.map(score=>({
+      home:score.home,
+      away:score.away,
+      probability:Number((score.p*100).toFixed(2))
+    })),
+
+    outcomeProbabilities:{
+      home:Number((latestPrediction.result.homeWin*100).toFixed(2)),
+      draw:Number((latestPrediction.result.draw*100).toFixed(2)),
+      away:Number((latestPrediction.result.awayWin*100).toFixed(2))
+    },
+
+    expectedGoals:{
+      home:Number(latestPrediction.homeLambda.toFixed(2)),
+      away:Number(latestPrediction.awayLambda.toFixed(2))
+    }
+  };
+
+  try{
+    const saved=await postJSON(API+"/api/predictions",payload);
+
+    predictionSaved=true;
+    button.textContent="PREDICTION SAVED ✓";
+    button.disabled=true;
+
+    $("saveStatus").innerHTML=
+      '<span class="good">Prediction saved successfully. Fixture ID: '+
+      escapeHTML(verifiedFixture.id)+'</span>';
+
+    await loadAccuracy();
+
+  }catch(error){
+    button.disabled=false;
+    button.textContent="SAVE PREDICTION";
+    $("saveStatus").innerHTML=
+      '<span class="error">Could not save: '+escapeHTML(error.message)+'</span>';
+  }
+}
+
+/* ACCURACY DASHBOARD */
+
+function findValue(objects,keys){
+  for(const object of objects){
+    if(!object||typeof object!=="object")continue;
+
+    for(const key of keys){
+      if(object[key]!==undefined&&object[key]!==null){
+        return object[key];
+      }
+    }
+  }
+  return null;
+}
+
+function percentageValue(value){
+  if(value===null||value===undefined)return null;
+
+  const number=Number(value);
+  if(!Number.isFinite(number))return null;
+
+  return number<=1?number*100:number;
+}
+
+function accuracyRecords(data){
+  const root=unwrap(data);
+
+  if(Array.isArray(root.predictions))return root.predictions;
+  if(Array.isArray(root.records))return root.records;
+  if(Array.isArray(root.results))return root.results;
+  if(Array.isArray(data.predictions))return data.predictions;
+
+  return [];
+}
+
+async function loadAccuracy(){
+  const status=$("accuracyStatus");
+  const dashboard=$("accuracyDashboard");
+  const button=$("refreshAccuracy");
+
+  status.textContent="Checking saved predictions and updating completed match results...";
+  button.disabled=true;
+
+  try{
+    const data=await getJSON(API+"/api/predictions/accuracy");
+    const root=unwrap(data);
+
+    const objects=[root,data,root.accuracy||{},root.summary||{}];
+
+    const total=findValue(objects,["totalPredictions","total","total_predictions"]);
+    const settled=findValue(objects,["settled","settledPredictions","completed","settled_predictions"]);
+    const pending=findValue(objects,["pending","pendingPredictions","pending_predictions"]);
+
+    const exact=findValue(objects,["exactScoreAccuracy","exactScorePercentage","exactScoreHitRate","exact_score_accuracy","exactScorePercent"]);
+    const topThree=findValue(objects,["topThreeAccuracy","topThreeScoreAccuracy","topThreeHitRate","top_three_accuracy","topThreePercent"]);
+    const outcome=findValue(objects,["outcomeAccuracy","outcomePercentage","outcomeHitRate","outcome_accuracy"]);
+
+    const records=accuracyRecords(data);
+
+    dashboard.innerHTML=`
+      <div class="stat-grid">
+        <div class="stat">Total predictions
+          <strong>${total===null?"—":escapeHTML(total)}</strong>
+        </div>
+        <div class="stat">Settled predictions
+          <strong>${settled===null?"—":escapeHTML(settled)}</strong>
+        </div>
+        <div class="stat">Pending predictions
+          <strong>${pending===null?"—":escapeHTML(pending)}</strong>
+        </div>
+        <div class="stat">Exact score accuracy
+          <strong class="accuracy-value">${percentageValue(exact)===null?"—":percentageValue(exact).toFixed(1)+"%"}</strong>
+        </div>
+        <div class="stat">Top 3 score accuracy
+          <strong class="accuracy-value">${percentageValue(topThree)===null?"—":percentageValue(topThree).toFixed(1)+"%"}</strong>
+        </div>
+        <div class="stat">Outcome accuracy
+          <strong class="accuracy-value">${percentageValue(outcome)===null?"—":percentageValue(outcome).toFixed(1)+"%"}</strong>
+        </div>
+      </div>
+
+      <h3>Saved prediction records</h3>
+
+      ${records.length?records.slice(0,30).map(record=>{
+        const home=record.homeTeam||record.home_team||"Home";
+        const away=record.awayTeam||record.away_team||"Away";
+        const picks=record.scorePicks||record.score_picks||[];
+        const actualHome=record.actualHome??record.actual_home??record.actualScore?.home??record.actual_score?.home;
+        const actualAway=record.actualAway??record.actual_away??record.actualScore?.away??record.actual_score?.away;
+        const isSettled=record.settled===true||record.status==="settled"||record.status==="completed"||actualHome!==undefined&&actualAway!==undefined;
+
+        return `
+          <div class="fixture-box">
+            <strong>${escapeHTML(home)} vs ${escapeHTML(away)}</strong>
+            <div class="status">${escapeHTML(record.competition||"")}</div>
+            <div class="status">
+              Predicted: ${picks.slice(0,3).map(p=>
+                escapeHTML(p.home??p.homeGoals??"?")+"-"+escapeHTML(p.away??p.awayGoals??"?")
+              ).join(" / ")||"Not available"}
+            </div>
+            <div class="status">
+              Actual score:
+              ${isSettled?escapeHTML(actualHome)+"-"+escapeHTML(actualAway):"Pending"}
+            </div>
+          </div>`;
+      }).join(""):"<p class='muted'>No saved prediction records are available yet.</p>"}
+    `;
+
+    status.innerHTML='<span class="good">Accuracy information refreshed.</span>';
+
+  }catch(error){
+    status.innerHTML='<span class="error">Accuracy dashboard error: '+escapeHTML(error.message)+'</span>';
+    dashboard.innerHTML="<p class='muted'>The dashboard could not load. Please try again.</p>";
+  }finally{
+    button.disabled=false;
+  }
+}
+
 /* PRE-MATCH PREDICTION */
 
 async function predict(){
   const homeId=$("home").value;
   const awayId=$("away").value;
+  const selectedDate=$("matchDate").value;
 
   const homeName=$("home").selectedOptions[0]?.textContent||"Home";
   const awayName=$("away").selectedOptions[0]?.textContent||"Away";
@@ -744,12 +1061,21 @@ async function predict(){
     return;
   }
 
+  if(!selectedDate){
+    alert("Please select a match date.");
+    return;
+  }
+
   const button=$("predictBtn");
   const output=$("result");
 
   button.disabled=true;
   button.textContent="CALCULATING...";
   output.innerHTML="<p>Analysing team form and statistics...</p>";
+
+  latestPrediction=null;
+  verifiedFixture=null;
+  predictionSaved=false;
 
   try{
     const urls=[
@@ -840,6 +1166,12 @@ async function predict(){
     const result=calculate(homeLambda,awayLambda);
     const halfGoals=calculateHalfGoals(homeLambda,awayLambda);
 
+    latestPrediction={
+      result,
+      homeLambda,
+      awayLambda
+    };
+
     output.innerHTML=`
       <hr>
       <h2>📊 PREDICTION RESULTS</h2>
@@ -860,15 +1192,12 @@ async function predict(){
         <div class="stat">Over 2.5 goals
           <strong>${pct(result.over25)}</strong>
         </div>
-
         <div class="stat">Under 2.5 goals
           <strong>${pct(result.under25)}</strong>
         </div>
-
         <div class="stat">Both teams to score
           <strong>${pct(result.btts)}</strong>
         </div>
-
         <div class="stat">One or both teams fail to score
           <strong>${pct(result.noBtts)}</strong>
         </div>
@@ -876,25 +1205,21 @@ async function predict(){
 
       <h3>⏱️ HALF GOALS OVER 1.5</h3>
       <div class="stat-grid">
-
         <div class="stat">
           First half over 1.5
           <strong>${yesNo(halfGoals.firstHalfOver15)}</strong>
           <span class="muted">${pct(halfGoals.firstHalfOver15)} probability</span>
         </div>
-
         <div class="stat">
           Second half over 1.5
           <strong>${yesNo(halfGoals.secondHalfOver15)}</strong>
           <span class="muted">${pct(halfGoals.secondHalfOver15)} probability</span>
         </div>
-
         <div class="stat">
           Both halves over 1.5
           <strong>${yesNo(halfGoals.bothHalvesOver15)}</strong>
           <span class="muted">${pct(halfGoals.bothHalvesOver15)} probability</span>
         </div>
-
         <div class="stat">
           Expected goals by half
           <strong>
@@ -903,7 +1228,6 @@ async function predict(){
             ${halfGoals.secondHalfExpected.toFixed(2)}
           </strong>
         </div>
-
       </div>
 
       <h3>Expected goals</h3>
@@ -911,7 +1235,6 @@ async function predict(){
         <div class="stat">${escapeHTML(homeName)}
           <strong>${homeLambda.toFixed(2)}</strong>
         </div>
-
         <div class="stat">${escapeHTML(awayName)}
           <strong>${awayLambda.toFixed(2)}</strong>
         </div>
@@ -948,6 +1271,11 @@ async function predict(){
       <h3>🏆 HEAD-TO-HEAD HISTORY</h3>
       ${h2hHTML(h2hData)}
 
+      <hr>
+      <h3>🎯 SAVE THIS PREDICTION</h3>
+      <div id="fixtureStatus" class="status">Checking the selected date for this fixture...</div>
+      <div id="saveArea"></div>
+
       <p class="status">
         Model estimates based on available recent form and season data.
         Half-goal probabilities use an estimated 45% first-half and 55%
@@ -957,6 +1285,33 @@ async function predict(){
         Probabilities are estimates, not guarantees.
       </p>
     `;
+
+    try{
+      verifiedFixture=await findUpcomingFixture(homeId,awayId,selectedDate);
+
+      $("fixtureStatus").innerHTML=
+        '<span class="good">Upcoming fixture verified ✓</span>';
+
+      $("saveArea").innerHTML=`
+        <div class="fixture-box">
+          <strong>${escapeHTML(verifiedFixture.homeName)} vs ${escapeHTML(verifiedFixture.awayName)}</strong>
+          <div class="status">Competition: ${escapeHTML(verifiedFixture.competition)}</div>
+          <div class="status">Kickoff: ${escapeHTML(new Date(verifiedFixture.kickoff).toLocaleString())}</div>
+        </div>
+        <button class="save" id="savePredictionBtn" type="button">SAVE PREDICTION</button>
+        <div id="saveStatus" class="status"></div>
+      `;
+
+      $("savePredictionBtn").addEventListener("click",savePrediction);
+
+    }catch(fixtureError){
+      verifiedFixture=null;
+      $("fixtureStatus").innerHTML=
+        '<span class="error">'+escapeHTML(fixtureError.message)+'</span>';
+
+      $("saveArea").innerHTML=
+        '<p class="muted">This prediction cannot be saved until an upcoming fixture is verified.</p>';
+    }
 
   }catch(error){
     output.innerHTML='<p class="error">Prediction error: '+escapeHTML(error.message)+'</p>';
@@ -969,6 +1324,7 @@ async function predict(){
 /* START APPLICATION */
 
 loadCompetitions();
+loadAccuracy();
 
 </script>
 </body>
