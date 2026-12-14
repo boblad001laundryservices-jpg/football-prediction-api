@@ -1,4 +1,3 @@
-
 export default {
   async fetch(request, env) {
     const cors = {
@@ -55,8 +54,10 @@ export default {
 
         const data = await response.json();
 
-        if (!response.ok ||
-            (data.errors && Object.keys(data.errors).length > 0)) {
+        if (
+          !response.ok ||
+          (data.errors && Object.keys(data.errors).length > 0)
+        ) {
           return { error: true, data };
         }
 
@@ -132,7 +133,6 @@ export default {
 
       const today = new Date();
 
-      // Football season normally starts around July.
       const season = today.getUTCMonth() >= 6
         ? today.getUTCFullYear()
         : today.getUTCFullYear() - 1;
@@ -172,7 +172,6 @@ export default {
         };
       }
 
-      // Request teams one after another.
       const home = await getForm(homeId);
 
       if (home.error) {
