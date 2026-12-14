@@ -30,7 +30,7 @@ export default {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "9.0-sportapi-league-average"
+        version: "10.0-competition-support"
       });
     }
 
@@ -54,7 +54,6 @@ export default {
 
       try {
         const cached = await cache.match(cacheKey);
-
         if (cached) {
           return {
             ok: true,
@@ -88,8 +87,7 @@ export default {
             new Response(JSON.stringify(data), {
               headers: {
                 "Content-Type": "application/json",
-                "Cache-Control":
-                  `public, max-age=${cacheMinutes * 60}`
+                "Cache-Control": `public, max-age=${cacheMinutes * 60}`
               }
             })
           );
@@ -100,14 +98,11 @@ export default {
           data,
           cached: false
         };
-
       } catch (e) {
         return {
           ok: false,
           status: 502,
-          data: {
-            error: "Could not contact SportAPI"
-          }
+          data: { error: "Could not contact SportAPI" }
         };
       }
     }
@@ -134,8 +129,57 @@ export default {
       "newcastle": "newcastle-united"
     };
 
-    // TEAM SEARCH
+    // COMPETITION LIST
+    if (url.pathname === "/api/leagues") {
+      const result = await sportApi("/leagues", 360);
 
+      if (!result.ok) {
+        return reply({
+          error: "Could not load competitions",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      const countries = Array.isArray(result.data.data)
+        ? result.data.data
+        : [];
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        totalCountries: countries.length,
+        competitions: countries
+      });
+    }
+
+    // COMPETITION DETAILS
+    const competitionMatch = url.pathname.match(
+      /^\/api\/leagues\/(\d+)$/
+    );
+
+    if (competitionMatch) {
+      const leagueId = competitionMatch[1];
+
+      const result = await sportApi(
+        "/leagues/" + encodeURIComponent(leagueId),
+        180
+      );
+
+      if (!result.ok) {
+        return reply({
+          error: "Could not load selected competition",
+          details: result.data
+        }, result.status || 502);
+      }
+
+      return reply({
+        source: "SportAPI",
+        cached: result.cached,
+        competition: result.data
+      });
+    }
+
+    // TEAM SEARCH
     if (url.pathname === "/api/teams") {
       const search = url.searchParams.get("search")?.trim();
 
@@ -184,7 +228,6 @@ export default {
     }
 
     // SHARED LEAGUE STANDINGS LOADER
-
     async function loadLeague(teamId) {
       const teamResult = await sportApi(
         "/teams/" + encodeURIComponent(teamId),
@@ -259,14 +302,11 @@ export default {
     }
 
     // SEASON STATISTICS
-
     if (url.pathname === "/api/season") {
       const teamId = url.searchParams.get("teamId");
 
       if (!teamId || !/^\d+$/.test(teamId)) {
-        return reply({
-          error: "A valid teamId is required"
-        }, 400);
+        return reply({ error: "A valid teamId is required" }, 400);
       }
 
       const loaded = await loadLeague(teamId);
@@ -280,6 +320,7 @@ export default {
 
       const team = loaded.team;
       const standings = loaded.standings;
+
       const teamRow = loaded.uniqueRows.find(
         row => String(row.team?.id) === String(teamId)
       );
@@ -298,15 +339,12 @@ export default {
         cached:
           loaded.teamResult.cached &&
           loaded.standingsResult.cached,
-
         team: {
           id: team.id,
           name: team.name
         },
-
         league: standings.league?.name || "",
         season: standings.season || "",
-
         statistics: {
           position: teamRow.position ?? null,
           played: teamRow.played ?? null,
@@ -323,14 +361,11 @@ export default {
     }
 
     // LEAGUE AVERAGE STATISTICS
-
     if (url.pathname === "/api/league-average") {
       const teamId = url.searchParams.get("teamId");
 
       if (!teamId || !/^\d+$/.test(teamId)) {
-        return reply({
-          error: "A valid teamId is required"
-        }, 400);
+        return reply({ error: "A valid teamId is required" }, 400);
       }
 
       const loaded = await loadLeague(teamId);
@@ -375,8 +410,6 @@ export default {
         }, 404);
       }
 
-      // Each completed match is counted twice in team appearances.
-
       const estimatedLeagueMatches = totalPlayed / 2;
       const averageGoalsPerMatch =
         totalGoals / estimatedLeagueMatches;
@@ -387,39 +420,30 @@ export default {
 
       return reply({
         source: "SportAPI",
-
         cached:
           loaded.teamResult.cached &&
           loaded.standingsResult.cached,
-
         team: loaded.team.name || "",
         league: loaded.standings.league?.name || "",
         season: loaded.standings.season || "",
-
         teamsIncluded: totalTeams,
         totalLeagueGoals: totalGoals,
-
         estimatedLeagueMatches:
           Number(estimatedLeagueMatches.toFixed(1)),
-
         averageGoalsPerMatch:
           Number(averageGoalsPerMatch.toFixed(2)),
-
         averageGoalsPerTeamMatch:
           Number((totalGoals / totalPlayed).toFixed(2)),
-
         teamStatistics: teamRow ? {
           goalsScored: Number(teamRow.goals_for || 0),
           goalsConceded: Number(teamRow.goals_against || 0),
           matchesPlayed: Number(teamRow.played || 0)
         } : null,
-
-        note: "League averages are calculated from available league standings. Separate home and away averages require match-level venue statistics."
+        note: "League averages use available standings. Separate home and away averages require match-level venue statistics."
       });
     }
 
     // HEAD-TO-HEAD HISTORY
-
     if (url.pathname === "/api/h2h") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
@@ -464,7 +488,6 @@ export default {
       const meetings = [...unique.values()]
         .filter(match => {
           const status = String(match.status || "").toUpperCase();
-
           const completed = ["FT", "AET", "PEN", "PENS"].includes(status);
 
           const homeIsSelected =
@@ -537,19 +560,15 @@ export default {
         draws,
         homeGoals,
         awayGoals,
-
         averageGoals: results.length
           ? Number(((homeGoals + awayGoals) / results.length).toFixed(2))
           : null,
-
         meetings: results,
-
         note: "Based on completed head-to-head matches available in the teams' returned results. Coverage may be limited."
       });
     }
 
     // TEAM FORM
-
     if (url.pathname === "/api/form") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
@@ -639,11 +658,9 @@ export default {
                   long: match.status || "Full Time"
                 }
               },
-
               league: {
                 name: match.league_name || ""
               },
-
               teams: {
                 home: {
                   id: Number.isFinite(homeIdValue)
@@ -658,12 +675,10 @@ export default {
                   name: match.away_team || "Away team"
                 }
               },
-
               goals: {
                 home: match.home_score,
                 away: match.away_score
               },
-
               score: {
                 halftime: {
                   home: null,
@@ -686,10 +701,8 @@ export default {
 
       return reply({
         season: new Date().getUTCFullYear(),
-
         home: homeMatches,
         away: awayMatches,
-
         teams: {
           home: {
             id: homeTeam.id || Number(homeId),
@@ -700,10 +713,8 @@ export default {
             name: awayTeam.name || "Away team"
           }
         },
-
         cached: homeResult.cached && awayResult.cached,
         source: "SportAPI",
-
         note: "Half-time scores are not included in this team-results response."
       });
     }
