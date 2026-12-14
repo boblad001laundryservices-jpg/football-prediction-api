@@ -30,7 +30,7 @@ export default {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "6.0-sportapi"
+        version: "7.0-sportapi-season"
       });
     }
 
@@ -54,6 +54,7 @@ export default {
 
       try {
         const cached = await cache.match(cacheKey);
+
         if (cached) {
           return {
             ok: true,
@@ -134,6 +135,7 @@ export default {
     };
 
     // TEAM SEARCH
+
     if (url.pathname === "/api/teams") {
       const search = url.searchParams.get("search")?.trim();
 
@@ -181,7 +183,124 @@ export default {
       });
     }
 
+    // SEASON STATISTICS
+
+    if (url.pathname === "/api/season") {
+      const teamId = url.searchParams.get("teamId");
+
+      if (!teamId || !/^\d+$/.test(teamId)) {
+        return reply({
+          error: "A valid teamId is required"
+        }, 400);
+      }
+
+      const teamResult = await sportApi(
+        "/teams/" + encodeURIComponent(teamId),
+        360
+      );
+
+      if (!teamResult.ok) {
+        return reply({
+          error: "Could not load team season information",
+          details: teamResult.data
+        }, teamResult.status || 502);
+      }
+
+      const team = teamResult.data.team || {};
+
+      const leagueId =
+        team.league_id ||
+        team.league?.id;
+
+      if (!leagueId) {
+        return reply({
+          error: "No league information is available for this team",
+          team: team.name || teamId
+        }, 404);
+      }
+
+      const standingsResult = await sportApi(
+        "/standings/" + encodeURIComponent(leagueId),
+        180
+      );
+
+      if (!standingsResult.ok) {
+        return reply({
+          error: "Could not load league standings",
+          details: standingsResult.data
+        }, standingsResult.status || 502);
+      }
+
+      const standings = standingsResult.data;
+
+      function findTeamRow(rows) {
+        if (!Array.isArray(rows)) return null;
+
+        return rows.find(row =>
+          String(row.team?.id) === String(teamId)
+        ) || null;
+      }
+
+      let rows = Array.isArray(standings.data)
+        ? standings.data
+        : [];
+
+      let teamRow = findTeamRow(rows);
+
+      // Handle competitions with grouped tables.
+
+      if (!teamRow && Array.isArray(standings.groups)) {
+        for (const group of standings.groups) {
+          const groupRows = Array.isArray(group.data)
+            ? group.data
+            : Array.isArray(group.table)
+              ? group.table
+              : [];
+
+          teamRow = findTeamRow(groupRows);
+
+          if (teamRow) break;
+        }
+      }
+
+      if (!teamRow) {
+        return reply({
+          error: "This team was not found in its current league standings",
+          team: team.name || "",
+          league: standings.league?.name || "",
+          season: standings.season || ""
+        }, 404);
+      }
+
+      return reply({
+        source: "SportAPI",
+        cached: teamResult.cached && standingsResult.cached,
+
+        team: {
+          id: team.id,
+          name: team.name
+        },
+
+        league: standings.league?.name || "",
+        season: standings.season || "",
+
+        statistics: {
+          position: teamRow.position ?? null,
+          played: teamRow.played ?? null,
+          won: teamRow.won ?? null,
+          drawn: teamRow.draw ?? null,
+          lost: teamRow.lost ?? null,
+          goalsFor: teamRow.goals_for ?? null,
+          goalsAgainst: teamRow.goals_against ?? null,
+          goalDifference: teamRow.goal_difference ?? null,
+          points: teamRow.points ?? null,
+          form: teamRow.form ?? ""
+        }
+      });
+    }
+
     // TEAM FORM
+
     if (url.pathname === "/api/form") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
@@ -229,7 +348,7 @@ export default {
 
         return matches
           .filter(match =>
-            ["FT", "AET", "PENS"].includes(
+            ["FT", "AET", "PENS", "PEN"].includes(
               String(match.status || "").toUpperCase()
             )
           )
