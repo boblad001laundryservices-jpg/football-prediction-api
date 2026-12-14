@@ -1,0 +1,75 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Football AI Predictor</title>
+<style>
+body{margin:0;background:#071525;color:white;font-family:Arial,sans-serif;padding:20px}
+.app{max-width:500px;margin:auto}
+h1{color:#20df91;text-align:center}
+p{text-align:center;color:#b9c7d5}
+.card{background:#13263b;padding:20px;border-radius:14px;margin-top:20px}
+label{display:block;margin-top:15px}
+input{width:100%;box-sizing:border-box;padding:14px;margin-top:8px;border:0;border-radius:8px;font-size:16px}
+button{width:100%;padding:15px;background:#20df91;border:0;border-radius:8px;margin-top:20px;font-size:17px;font-weight:bold}
+#result{margin-top:20px;line-height:1.7;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="app">
+<h1>⚽ FOOTBALL AI</h1>
+<p>Football Match Prediction Calculator</p>
+<div class="card">
+<h3>Choose your teams</h3>
+<label>Home Team</label>
+<input id="home" placeholder="e.g. Arsenal">
+<label>Away Team</label>
+<input id="away" placeholder="e.g. Chelsea">
+<button onclick="searchTeams()">SEARCH TEAMS</button>
+<div id="result"></div>
+</div>
+</div>
+<script>
+const API="https://football-prediction-api.boblad001laundryservices.workers.dev";
+
+async function searchTeams(){
+const home=document.getElementById("home").value.trim();
+const away=document.getElementById("away").value.trim();
+const result=document.getElementById("result");
+
+if(!home||!away){
+result.innerText="Please enter both team names.";
+return;
+}
+
+result.innerText="Searching teams...";
+
+try{
+const [h,a]=await Promise.all([
+fetch(API+"/api/teams?search="+encodeURIComponent(home)).then(r=>r.json()),
+fetch(API+"/api/teams?search="+encodeURIComponent(away)).then(r=>r.json())
+]);
+
+if(h.errors?.length||a.errors?.length) throw new Error(JSON.stringify(h.errors||a.errors));
+const ht=h.response?.find(x=>x.team.name.toLowerCase()===home.toLowerCase());
+const at=a.response?.find(x=>x.team.name.toLowerCase()===away.toLowerCase());
+
+if(!ht||!at){
+result.innerText="Team not found. Check the spelling and try again.";
+return;
+}
+
+result.innerHTML=
+"<h3>Teams found successfully!</h3>"+
+"<p>🏠 "+ht.team.name+" (ID: "+ht.team.id+")</p>"+
+"<p>✈️ "+at.team.name+" (ID: "+at.team.id+")</p>"+
+"<p>Next: We will calculate their recent form and predictions.</p>";
+}catch(e){
+result.innerText="Error: "+e.message;
+}
+}
+</script>
+</body>
+</html>
