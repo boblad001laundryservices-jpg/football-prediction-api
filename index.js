@@ -30,7 +30,7 @@ export default {
       return reply({
         status: "online",
         service: "bob_lad Football Prediction API",
-        version: "7.0-sportapi-season"
+        version: "8.0-sportapi-h2h"
       });
     }
 
@@ -247,8 +247,6 @@ export default {
 
       let teamRow = findTeamRow(rows);
 
-      // Handle competitions with grouped tables.
-
       if (!teamRow && Array.isArray(standings.groups)) {
         for (const group of standings.groups) {
           const groupRows = Array.isArray(group.data)
@@ -296,6 +294,133 @@ export default {
           points: teamRow.points ?? null,
           form: teamRow.form ?? ""
         }
+      });
+    }
+
+    // HEAD-TO-HEAD HISTORY
+
+    if (url.pathname === "/api/h2h") {
+      const homeId = url.searchParams.get("homeId");
+      const awayId = url.searchParams.get("awayId");
+
+      if (
+        !homeId || !awayId ||
+        !/^\d+$/.test(homeId) ||
+        !/^\d+$/.test(awayId) ||
+        homeId === awayId
+      ) {
+        return reply({
+          error: "Two different valid team IDs are required"
+        }, 400);
+      }
+
+      const [homeResult, awayResult] = await Promise.all([
+        sportApi("/teams/" + encodeURIComponent(homeId), 360),
+        sportApi("/teams/" + encodeURIComponent(awayId), 360)
+      ]);
+
+      if (!homeResult.ok || !awayResult.ok) {
+        return reply({
+          error: "Could not load head-to-head match history",
+          homeError: homeResult.ok ? null : homeResult.data,
+          awayError: awayResult.ok ? null : awayResult.data
+        }, 502);
+      }
+
+      const allMatches = [
+        ...(homeResult.data.matches || homeResult.data.results || []),
+        ...(awayResult.data.matches || awayResult.data.results || [])
+      ];
+
+      const unique = new Map();
+
+      for (const match of allMatches) {
+        if (match.id != null) {
+          unique.set(String(match.id), match);
+        }
+      }
+
+      const meetings = [...unique.values()]
+        .filter(match => {
+          const status = String(match.status || "").toUpperCase();
+
+          const completed = ["FT", "AET", "PEN", "PENS"].includes(status);
+
+          const homeIsSelected =
+            String(match.home_id) === String(homeId) &&
+            String(match.away_id) === String(awayId);
+
+          const awayIsSelected =
+            String(match.home_id) === String(awayId) &&
+            String(match.away_id) === String(homeId);
+
+          return completed &&
+            (homeIsSelected || awayIsSelected) &&
+            match.home_score != null &&
+            match.away_score != null;
+        })
+        .sort((a, b) =>
+          new Date(b.date || b.datetime || 0) -
+          new Date(a.date || a.datetime || 0)
+        )
+        .slice(0, 5);
+
+      let homeWins = 0;
+      let awayWins = 0;
+      let draws = 0;
+      let homeGoals = 0;
+      let awayGoals = 0;
+
+      const results = meetings.map(match => {
+        const homeIsSelected =
+          String(match.home_id) === String(homeId);
+
+        const hg = Number(match.home_score);
+        const ag = Number(match.away_score);
+
+        if (homeIsSelected) {
+          homeGoals += hg;
+          awayGoals += ag;
+        } else {
+          homeGoals += ag;
+          awayGoals += hg;
+        }
+
+        if (hg === ag) {
+          draws++;
+        } else if (
+          (homeIsSelected && hg > ag) ||
+          (!homeIsSelected && ag > hg)
+        ) {
+          homeWins++;
+        } else {
+          awayWins++;
+        }
+
+        return {
+          date: match.date || match.datetime || "",
+          homeTeam: match.home_team || "Home team",
+          awayTeam: match.away_team || "Away team",
+          homeScore: hg,
+          awayScore: ag
+        };
+      });
+
+      return reply({
+        source: "SportAPI",
+        homeTeam: homeResult.data.team?.name || "Home team",
+        awayTeam: awayResult.data.team?.name || "Away team",
+        matchesFound: results.length,
+        homeWins,
+        awayWins,
+        draws,
+        homeGoals,
+        awayGoals,
+        averageGoals: results.length
+          ? Number(((homeGoals + awayGoals) / results.length).toFixed(2))
+          : null,
+        meetings: results,
+        note: "Based on completed head-to-head matches available in the teams' returned results. Coverage may be limited."
       });
     }
 
