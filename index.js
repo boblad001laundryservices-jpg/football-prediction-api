@@ -1,3 +1,4 @@
+
 export default {
   async fetch(request, env) {
     const cors = {
@@ -23,22 +24,39 @@ export default {
       return reply({ error: "Only GET requests are allowed" }, 405);
     }
 
-    if (!env.API_FOOTBALL_KEY) {
-      return reply({ error: "API key is missing" }, 500);
+    const url = new URL(request.url);
+
+    if (url.pathname === "/") {
+      return reply({
+        status: "online",
+        service: "bob_lad Football Prediction API",
+        version: "6.0-sportapi"
+      });
     }
 
-    const url = new URL(request.url);
+    const apiKey = env.SPORTAPI_KEY;
+
+    if (!apiKey) {
+      return reply({
+        error: "SPORTAPI_KEY is missing. Add it in Cloudflare secrets."
+      }, 500);
+    }
+
     const cache = caches.default;
 
-    async function apiRequest(apiUrl, cacheMinutes) {
+    async function sportApi(path, cacheMinutes = 60) {
+      const apiUrl = "https://sportapi.ai/api" + path;
+
       const cacheKey = new Request(
-        url.origin + "/__cache?url=" + encodeURIComponent(apiUrl)
+        url.origin + "/__sportapi_cache?url=" +
+        encodeURIComponent(apiUrl)
       );
 
       try {
         const cached = await cache.match(cacheKey);
         if (cached) {
           return {
+            ok: true,
             data: await cached.json(),
             cached: true
           };
@@ -48,17 +66,19 @@ export default {
       try {
         const response = await fetch(apiUrl, {
           headers: {
-            "x-apisports-key": env.API_FOOTBALL_KEY
+            "X-Api-Key": apiKey,
+            "Accept": "application/json"
           }
         });
 
         const data = await response.json();
 
-        if (
-          !response.ok ||
-          (data.errors && Object.keys(data.errors).length > 0)
-        ) {
-          return { error: true, data };
+        if (!response.ok || data.success === false) {
+          return {
+            ok: false,
+            status: response.status,
+            data
+          };
         }
 
         try {
@@ -67,34 +87,53 @@ export default {
             new Response(JSON.stringify(data), {
               headers: {
                 "Content-Type": "application/json",
-                "Cache-Control": `public, max-age=${cacheMinutes * 60}`
+                "Cache-Control":
+                  `public, max-age=${cacheMinutes * 60}`
               }
             })
           );
         } catch (e) {}
 
-        return { data, cached: false };
+        return {
+          ok: true,
+          data,
+          cached: false
+        };
 
       } catch (e) {
         return {
-          error: true,
+          ok: false,
+          status: 502,
           data: {
-            errors: {
-              message: "Unable to contact football data service"
-            }
+            error: "Could not contact SportAPI"
           }
         };
       }
     }
 
-    if (url.pathname === "/") {
-      return reply({
-        status: "online",
-        service: "bob_lad Football Prediction API",
-        version: "5.0"
-      });
+    function makeSlug(value) {
+      return value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/&/g, "and")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
     }
 
+    const aliases = {
+      "man-city": "manchester-city",
+      "man-utd": "manchester-united",
+      "man-united": "manchester-united",
+      "spurs": "tottenham-hotspur",
+      "tottenham": "tottenham-hotspur",
+      "wolves": "wolverhampton-wanderers",
+      "west-ham": "west-ham-united",
+      "newcastle": "newcastle-united"
+    };
+
+    // TEAM SEARCH
     if (url.pathname === "/api/teams") {
       const search = url.searchParams.get("search")?.trim();
 
@@ -102,25 +141,47 @@ export default {
         return reply({ error: "Enter a team name" }, 400);
       }
 
-      const result = await apiRequest(
-        "https://v3.football.api-sports.io/teams?search=" +
-        encodeURIComponent(search),
+      const typedSlug = makeSlug(search);
+      const slug = aliases[typedSlug] || typedSlug;
+
+      const result = await sportApi(
+        "/teams/slug/" + encodeURIComponent(slug),
         360
       );
 
-      if (result.error) {
+      if (!result.ok) {
         return reply({
-          error: "Team search failed",
-          details: result.data.errors || result.data
-        }, 429);
+          error: "Team lookup failed. Check the team's official name and try again.",
+          details: result.data.error || result.data.message || result.data,
+          searched: slug
+        }, result.status || 502);
+      }
+
+      const team = result.data.team;
+
+      if (!team || !team.id) {
+        return reply({
+          error: "Team was not found",
+          searched: slug
+        }, 404);
       }
 
       return reply({
-        response: result.data.response || [],
-        cached: result.cached
+        response: [{
+          team: {
+            id: team.id,
+            name: team.name,
+            logo: ""
+          },
+          country: team.country || ""
+        }],
+        cached: result.cached,
+        source: "SportAPI",
+        note: "Team lookup uses an exact team slug."
       });
     }
 
+    // TEAM FORM
     if (url.pathname === "/api/form") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
@@ -131,73 +192,152 @@ export default {
         }, 400);
       }
 
-      const today = new Date();
+      if (homeId === awayId) {
+        return reply({
+          error: "Choose two different teams"
+        }, 400);
+      }
 
-      const season = today.getUTCMonth() >= 6
-        ? today.getUTCFullYear()
-        : today.getUTCFullYear() - 1;
+      const [homeResult, awayResult] = await Promise.all([
+        sportApi("/teams/" + encodeURIComponent(homeId), 60),
+        sportApi("/teams/" + encodeURIComponent(awayId), 60)
+      ]);
 
-      const fromDate = new Date(today);
-      fromDate.setUTCDate(fromDate.getUTCDate() - 180);
+      if (!homeResult.ok) {
+        return reply({
+          error: "Home team data request failed",
+          details: homeResult.data.error || homeResult.data
+        }, homeResult.status || 502);
+      }
 
-      const from = fromDate.toISOString().slice(0, 10);
-      const to = today.toISOString().slice(0, 10);
+      if (!awayResult.ok) {
+        return reply({
+          error: "Away team data request failed",
+          details: awayResult.data.error || awayResult.data
+        }, awayResult.status || 502);
+      }
 
-      async function getForm(teamId) {
-        const apiUrl =
-          "https://v3.football.api-sports.io/fixtures?team=" +
-          encodeURIComponent(teamId) +
-          "&from=" + from +
-          "&to=" + to +
-          "&season=" + season;
+      const homeTeam = homeResult.data.team || {};
+      const awayTeam = awayResult.data.team || {};
 
-        const result = await apiRequest(apiUrl, 60);
+      function completedMatches(payload, teamId) {
+        const matches = Array.isArray(payload.matches)
+          ? payload.matches
+          : Array.isArray(payload.results)
+            ? payload.results
+            : [];
 
-        if (result.error) return result;
-
-        const completed = (result.data.response || [])
+        return matches
           .filter(match =>
-            ["FT", "AET", "PEN"].includes(
-              match.fixture.status.short
+            ["FT", "AET", "PENS"].includes(
+              String(match.status || "").toUpperCase()
             )
           )
           .sort((a, b) =>
-            new Date(b.fixture.date) - new Date(a.fixture.date)
+            new Date(b.date || b.datetime || 0) -
+            new Date(a.date || a.datetime || 0)
           )
-          .slice(0, 5);
+          .slice(0, 5)
+          .map(match => {
+            const homeIdValue = Number(
+              match.home_id ??
+              (match.home_slug === (payload.team || {}).slug
+                ? teamId
+                : NaN)
+            );
 
-        return {
-          data: { response: completed },
-          cached: result.cached
-        };
+            const awayIdValue = Number(
+              match.away_id ??
+              (match.away_slug === (payload.team || {}).slug
+                ? teamId
+                : NaN)
+            );
+
+            return {
+              fixture: {
+                id: match.id,
+                date: match.date || match.datetime || "",
+                timestamp: match.kickoff_utc
+                  ? Math.floor(
+                      new Date(match.kickoff_utc).getTime() / 1000
+                    )
+                  : null,
+                status: {
+                  short: String(match.status || "FT").toUpperCase(),
+                  long: match.status || "Full Time"
+                }
+              },
+
+              league: {
+                name: match.league_name || ""
+              },
+
+              teams: {
+                home: {
+                  id: Number.isFinite(homeIdValue)
+                    ? homeIdValue
+                    : null,
+                  name: match.home_team || "Home team"
+                },
+                away: {
+                  id: Number.isFinite(awayIdValue)
+                    ? awayIdValue
+                    : null,
+                  name: match.away_team || "Away team"
+                }
+              },
+
+              goals: {
+                home: match.home_score,
+                away: match.away_score
+              },
+
+              score: {
+                halftime: {
+                  home: null,
+                  away: null
+                }
+              }
+            };
+          });
       }
 
-      const home = await getForm(homeId);
+      const homeMatches = completedMatches(
+        homeResult.data,
+        homeId
+      );
 
-      if (home.error) {
-        return reply({
-          error: "Home team data request failed",
-          home: home.data.errors || home.data
-        }, 429);
-      }
-
-      const away = await getForm(awayId);
-
-      if (away.error) {
-        return reply({
-          error: "Away team data request failed",
-          away: away.data.errors || away.data
-        }, 429);
-      }
+      const awayMatches = completedMatches(
+        awayResult.data,
+        awayId
+      );
 
       return reply({
-        season,
-        home: home.data.response || [],
-        away: away.data.response || [],
-        cached: home.cached && away.cached
+        season: new Date().getUTCFullYear(),
+
+        home: homeMatches,
+        away: awayMatches,
+
+        teams: {
+          home: {
+            id: homeTeam.id || Number(homeId),
+            name: homeTeam.name || "Home team"
+          },
+          away: {
+            id: awayTeam.id || Number(awayId),
+            name: awayTeam.name || "Away team"
+          }
+        },
+
+        cached: homeResult.cached && awayResult.cached,
+        source: "SportAPI",
+
+        note: "Half-time scores are not included in this team-results response."
       });
     }
 
-    return reply({ error: "Endpoint not found" }, 404);
+    return reply({
+      error: "Endpoint not found"
+    }, 404);
   }
 };
