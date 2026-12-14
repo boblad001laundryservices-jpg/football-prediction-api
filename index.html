@@ -21,6 +21,9 @@ button:disabled{opacity:.6}
 .score{color:#20df91;font-weight:bold;font-size:20px}
 .small{font-size:12px;color:#b9c7d5}
 .section{color:#20df91;margin-top:25px}
+.bar{height:10px;background:#42566a;border-radius:8px;overflow:hidden;margin:5px 0 12px}
+.bar span{display:block;height:100%;background:#20df91;border-radius:8px}
+.good{color:#20df91;font-weight:bold}
 </style>
 </head>
 <body>
@@ -38,7 +41,6 @@ button:disabled{opacity:.6}
 <input id="away" placeholder="e.g. Chelsea">
 
 <button id="predictBtn" onclick="predict()">CALCULATE PREDICTION</button>
-
 <div id="result"></div>
 </div>
 </div>
@@ -86,7 +88,6 @@ function analyse(teamId,matches){
   scored+=Number(gf);
   conceded+=Number(ga);
   games++;
-
   form+=gf>ga?"W":gf===ga?"D":"L";
  }
 
@@ -110,6 +111,31 @@ function seasonAverage(stat){
  };
 }
 
+/* TEAM STRENGTH SCORE */
+
+function teamStrength(stat,recentForm){
+ const played=Number(stat.played||0);
+ const points=Number(stat.points||0);
+ const gd=Number(stat.goalDifference||0);
+
+ const ppg=played?points/played:0;
+ const formPoints=[...recentForm.form].reduce((sum,r)=>{
+  return sum+(r==="W"?3:r==="D"?1:0);
+ },0);
+
+ const formGames=recentForm.games||1;
+
+ const pointsRating=Math.min(100,ppg/3*100);
+ const formRating=formPoints/(formGames*3)*100;
+ const goalRating=Math.max(0,Math.min(100,50+(gd/Math.max(1,played))*10));
+
+ return Math.round(
+  pointsRating*.50+
+  formRating*.25+
+  goalRating*.25
+ );
+}
+
 /* DIXON-COLES PREDICTION MODEL */
 
 function calculate(h,a){
@@ -118,11 +144,8 @@ function calculate(h,a){
  const matrix=[];
  let total=0;
 
- let homeWin=0;
- let draw=0;
- let awayWin=0;
- let btts=0;
- let under=0;
+ let homeWin=0,draw=0,awayWin=0;
+ let btts=0,under=0,over15=0,under35=0;
 
  for(let x=0;x<=10;x++){
   matrix[x]=[];
@@ -139,7 +162,6 @@ function calculate(h,a){
    p=Math.max(0,p*tau);
    matrix[x][y]=p;
    total+=p;
-
    scores.push({score:x+" - "+y,p});
   }
  }
@@ -154,6 +176,8 @@ function calculate(h,a){
 
    if(x>0&&y>0)btts+=probability;
    if(x+y<=2)under+=probability;
+   if(x+y>=2)over15+=probability;
+   if(x+y<=3)under35+=probability;
   }
  }
 
@@ -190,11 +214,9 @@ function calculate(h,a){
 
  const secondOver=1-Math.exp(-secondT)*(1+secondT);
 
- /* BOTH HALVES MUST EACH HAVE AT LEAST 2 GOALS */
+ /* BOTH HALVES OVER 1.5 */
 
  const bothHalvesOver=htOver*secondOver;
-
- /* CONFIDENCE INDICATOR */
 
  const strongest=Math.max(homeWin,draw,awayWin);
 
@@ -202,19 +224,46 @@ function calculate(h,a){
  if(strongest>=.55)confidence="HIGH";
  else if(strongest>=.45)confidence="MODERATE";
 
+ let verdict="Draw";
+ let verdictProbability=draw;
+
+ if(homeWin>verdictProbability){
+  verdict="Home Win";
+  verdictProbability=homeWin;
+ }
+
+ if(awayWin>verdictProbability){
+  verdict="Away Win";
+  verdictProbability=awayWin;
+ }
+
+ /* HIGHER-PROBABILITY MARKET SELECTIONS */
+
+ const selections=[
+  {name:"Home or Draw (1X)",probability:homeWin+draw},
+  {name:"Away or Draw (X2)",probability:awayWin+draw},
+  {name:"Home or Away (12)",probability:homeWin+awayWin},
+  {name:"Over 1.5 Goals",probability:over15},
+  {name:"Under 3.5 Goals",probability:under35},
+  {name:"BTTS Yes",probability:btts},
+  {name:"BTTS No",probability:1-btts},
+  {name:"First Half Over 1.5",probability:htOver},
+  {name:"Second Half Over 1.5",probability:secondOver},
+  {name:"Both Halves Over 1.5",probability:bothHalvesOver}
+ ];
+
+ selections.sort((x,y)=>y.probability-x.probability);
+
  return {
   scores:scores.slice(0,3),
-  homeWin,
-  draw,
-  awayWin,
+  homeWin,draw,awayWin,
   confidence,
-  btts,
-  under,
-  over:1-under,
+  btts,under,over:1-under,
+  over15,under35,
   half:half.slice(0,3),
-  htOver,
-  secondOver,
-  bothHalvesOver
+  htOver,secondOver,bothHalvesOver,
+  verdict,verdictProbability,
+  selections:selections.slice(0,3)
  };
 }
 
@@ -316,11 +365,6 @@ async function predict(){
    throw new Error("Season statistics are incomplete for one or both teams.");
   }
 
-  /*
-   Recent form receives 65%;
-   Season performance receives 35%.
-  */
-
   const homeAttack=hm.attack*.65+hSeasonAvg.attack*.35;
   const homeDefence=hm.defence*.65+hSeasonAvg.defence*.35;
 
@@ -329,6 +373,9 @@ async function predict(){
 
   const homeGoals=Math.max(.15,(homeAttack+awayDefence)/2);
   const awayGoals=Math.max(.15,(awayAttack+homeDefence)/2);
+
+  const homeStrength=teamStrength(hs,hm);
+  const awayStrength=teamStrength(as,am);
 
   const p=calculate(homeGoals,awayGoals);
 
@@ -356,19 +403,29 @@ async function predict(){
   </div>
 
   <h3 class="section">🏆 SEASON STATISTICS</h3>
-
   ${seasonHTML(ht.team.name,homeSeason)}
   ${seasonHTML(at.team.name,awaySeason)}
 
-  <h3 class="section">⚽ EXPECTED GOALS</h3>
+  <h3 class="section">💪 TEAM STRENGTH COMPARISON</h3>
 
+  <div class="stat">
+  <b>${ht.team.name}: ${homeStrength}/100</b>
+  <div class="bar"><span style="width:${homeStrength}%"></span></div>
+  <b>${at.team.name}: ${awayStrength}/100</b>
+  <div class="bar"><span style="width:${awayStrength}%"></span></div>
+  <span class="small">
+  Ratings combine season points per game, recent form and goal difference.
+  They are model scores, not official ratings.
+  </span>
+  </div>
+
+  <h3 class="section">⚽ EXPECTED GOALS</h3>
   <div class="stat">
   ${ht.team.name}: ${homeGoals.toFixed(2)}<br>
   ${at.team.name}: ${awayGoals.toFixed(2)}
   </div>
 
   <h3 class="section">🏆 TOP 3 CORRECT SCORES</h3>
-
   ${p.scores.map((s,i)=>`
    <div class="stat">
    ${i+1}. <span class="score">${s.score}</span> — ${pct(s.p)}
@@ -376,7 +433,6 @@ async function predict(){
   `).join("")}
 
   <h3 class="section">🏅 MATCH RESULT PROBABILITIES</h3>
-
   <div class="stat">
   ${ht.team.name} WIN: <b>${pct(p.homeWin)}</b><br>
   DRAW: <b>${pct(p.draw)}</b><br>
@@ -385,15 +441,15 @@ async function predict(){
   </div>
 
   <h3 class="section">📈 MATCH PREDICTIONS</h3>
-
   <div class="stat">
   BTTS: ${p.btts>=.5?"YES":"NO"} (${pct(p.btts)})<br>
   Over 2.5: ${pct(p.over)}<br>
-  Under 2.5: ${pct(p.under)}
+  Under 2.5: ${pct(p.under)}<br>
+  Over 1.5: ${pct(p.over15)}<br>
+  Under 3.5: ${pct(p.under35)}
   </div>
 
   <h3 class="section">⏱️ HALF-TIME PREDICTIONS</h3>
-
   <div class="stat">
   ${p.half.map(s=>s.score+" ("+pct(s.p)+")").join("<br>")}
   <br><br>
@@ -402,14 +458,12 @@ async function predict(){
   </div>
 
   <h3 class="section">🔥 SECOND HALF PREDICTIONS</h3>
-
   <div class="stat">
   Second Half Over 1.5:
   <b>${p.secondOver>=.5?"YES":"NO"} (${pct(p.secondOver)})</b>
   </div>
 
   <h3 class="section">⚡ BOTH HALVES OVER 1.5</h3>
-
   <div class="stat">
   First half Over 1.5: ${p.htOver>=.5?"YES":"NO"} (${pct(p.htOver)})<br>
   Second half Over 1.5: ${p.secondOver>=.5?"YES":"NO"} (${pct(p.secondOver)})<br><br>
@@ -422,14 +476,39 @@ async function predict(){
   </span>
   </div>
 
+  <h3 class="section">🛡️ HIGHER-PROBABILITY SELECTIONS</h3>
+  <div class="stat">
+  ${p.selections.map((s,i)=>`
+   <div>
+   <b>${i+1}. ${s.name}</b><br>
+   Probability: <span class="good">${pct(s.probability)}</span>
+   </div>
+   <hr style="border-color:#42566a">
+  `).join("")}
+  <span class="small">
+  These are the three highest model probabilities among the listed markets.
+  They are not guaranteed or risk-free selections.
+  </span>
+  </div>
+
+  <h3 class="section">🤖 FINAL AI MATCH VERDICT</h3>
+  <div class="stat">
+  Most likely result: <b class="score">${p.verdict}</b><br>
+  Result probability: <b>${pct(p.verdictProbability)}</b><br>
+  Team strength: <b>${homeStrength>awayStrength?ht.team.name:awayStrength>homeStrength?at.team.name:"Even"}</b><br>
+  Model confidence: <b>${p.confidence}</b><br><br>
+  <b>Verdict:</b> The model favours ${p.verdict.toLowerCase()} based on the estimated goal probabilities.
+  This is a statistical prediction, not a guaranteed outcome.
+  </div>
+
   <p class="small">
   Model: Dixon-Coles correct-score adjustment with recent form
   and season averages blended together.
   Match-result probabilities are calculated from the score model.
   Half-time and second-half estimates use independent Poisson estimates.
   Both-halves probability assumes the two halves are independent.
-  Confidence is a model indicator, not a guarantee.
-  All probabilities are estimates, not guarantees.
+  Team strength uses season performance, recent form and goal difference.
+  All probabilities are statistical estimates, not guarantees.
   </p>
   `;
 
