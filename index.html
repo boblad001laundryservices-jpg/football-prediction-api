@@ -270,37 +270,69 @@ function seasonHTML(name,data){
  </div>`;
 }
 
-function leagueAverageHTML(data,homeName,awayName){
- if(!data){
-  return `<h3 class="section">📊 LEAGUE GOAL AVERAGES</h3>
-  <div class="stat">League average information is temporarily unavailable.</div>`;
+function leagueAverageHTML(homeData,awayData,homeName,awayName){
+ let html=`<h3 class="section">📊 LEAGUE GOAL AVERAGES — BOTH TEAMS</h3>`;
+
+ function teamBlock(data,name){
+  if(!data){
+   return `<div class="stat"><b>${escapeHTML(name)}</b><br>League average information is temporarily unavailable.</div>`;
+  }
+
+  const stats=data.teamStatistics||{};
+  const scored=Number(stats.goalsScored||0);
+  const conceded=Number(stats.goalsConceded||0);
+  const played=Number(stats.matchesPlayed||0);
+  const leagueAverage=Number(data.averageGoalsPerTeamMatch||0);
+  const teamAverage=played?scored/played:null;
+  const concededAverage=played?conceded/played:null;
+
+  let comparison="Not enough data for comparison.";
+
+  if(teamAverage!==null&&leagueAverage>0){
+   const difference=teamAverage-leagueAverage;
+
+   if(difference>0){
+    comparison=`Scoring ${difference.toFixed(2)} goals per match above the league average.`;
+   }else if(difference<0){
+    comparison=`Scoring ${Math.abs(difference).toFixed(2)} goals per match below the league average.`;
+   }else{
+    comparison="Scoring exactly at the league average.";
+   }
+  }
+
+  return `
+  <div class="stat">
+  <b>${escapeHTML(name)}</b><br>
+  League: ${escapeHTML(data.league||"N/A")}<br>
+  Season: ${escapeHTML(data.season||"N/A")}<br>
+  League average goals per match: <b>${Number(data.averageGoalsPerMatch||0).toFixed(2)}</b><br>
+  League average per team per match: <b>${leagueAverage.toFixed(2)}</b><br>
+  Team goals scored: ${stats.goalsScored??"N/A"}<br>
+  Team goals conceded: ${stats.goalsConceded??"N/A"}<br>
+  Matches played: ${stats.matchesPlayed??"N/A"}<br>
+  Team goals scored per match: <b>${teamAverage===null?"N/A":teamAverage.toFixed(2)}</b><br>
+  Team goals conceded per match: <b>${concededAverage===null?"N/A":concededAverage.toFixed(2)}</b><br>
+  <br>
+  <span class="good">${escapeHTML(comparison)}</span>
+  </div>`;
  }
 
- const teams=Number(data.teamsIncluded||0);
- const avgMatch=Number(data.averageGoalsPerMatch||0);
- const avgTeam=Number(data.averageGoalsPerTeamMatch||0);
- const stats=data.teamStatistics||{};
+ html+=teamBlock(homeData,homeName);
+ html+=teamBlock(awayData,awayName);
 
- return `
- <h3 class="section">📊 LEAGUE GOAL AVERAGES</h3>
- <div class="stat">
- <b>${escapeHTML(data.league||"League")} — ${escapeHTML(data.season||"Current season")}</b><br>
- Teams included: ${teams||"N/A"}<br>
- Total league goals: ${data.totalLeagueGoals??"N/A"}<br>
- Estimated league matches: ${data.estimatedLeagueMatches??"N/A"}<br>
- <br>
- Average goals per match: <span class="score">${avgMatch.toFixed(2)}</span><br>
- Average goals per team per match: <span class="score">${avgTeam.toFixed(2)}</span>
- </div>
- <div class="stat">
- <b>${escapeHTML(homeName)} — team statistics</b><br>
- Goals scored: ${stats.goalsScored??"N/A"}<br>
- Goals conceded: ${stats.goalsConceded??"N/A"}<br>
- Matches played: ${stats.matchesPlayed??"N/A"}<br>
- ${stats.matchesPlayed?`Goals scored per match: ${(Number(stats.goalsScored||0)/Number(stats.matchesPlayed)).toFixed(2)}`:""}
- </div>
- <p class="small">${escapeHTML(data.note||"League averages are calculated from available league standings.")}</p>
- `;
+ if(homeData&&awayData){
+  const sameLeague=
+   String(homeData.league||"").toLowerCase()===
+   String(awayData.league||"").toLowerCase();
+
+  if(!sameLeague){
+   html+=`<p class="small warning">These teams appear to belong to different leagues. Compare their league averages with care.</p>`;
+  }
+ }
+
+ html+=`<p class="small">League averages are calculated from available league standings. These are overall averages, not separate home and away venue averages.</p>`;
+
+ return html;
 }
 
 function h2hHTML(data){
@@ -329,7 +361,7 @@ function h2hHTML(data){
  }
 
  return `
- <h3 class="section">🤝 HEAD-TO-HEAD HISTORY</h3>
+ <h3 class="section">🤝 HEAD-TO-HEAD</h3>
  <div class="stat">
  <b>${homeName} vs ${awayName}</b><br>
  Meetings found: ${data.matchesFound??0}<br>
@@ -406,12 +438,13 @@ async function predict(){
 
   result.innerText="Loading recent form, season statistics, league averages and H2H history...";
 
-  const [data,homeSeason,awaySeason,h2h,leagueAverage]=await Promise.all([
+  const [data,homeSeason,awaySeason,h2h,homeLeagueAverage,awayLeagueAverage]=await Promise.all([
    getJSON(API+"/api/form?homeId="+ht.team.id+"&awayId="+at.team.id),
    getJSON(API+"/api/season?teamId="+ht.team.id),
    getJSON(API+"/api/season?teamId="+at.team.id),
    getJSON(API+"/api/h2h?homeId="+ht.team.id+"&awayId="+at.team.id).catch(()=>null),
-   getJSON(API+"/api/league-average?teamId="+ht.team.id).catch(()=>null)
+   getJSON(API+"/api/league-average?teamId="+ht.team.id).catch(()=>null),
+   getJSON(API+"/api/league-average?teamId="+at.team.id).catch(()=>null)
   ]);
 
   const hm=analyse(ht.team.id,data.home||[]);
@@ -472,7 +505,7 @@ async function predict(){
   ${seasonHTML(ht.team.name,homeSeason)}
   ${seasonHTML(at.team.name,awaySeason)}
 
-  ${leagueAverageHTML(leagueAverage,ht.team.name,at.team.name)}
+  ${leagueAverageHTML(homeLeagueAverage,awayLeagueAverage,ht.team.name,at.team.name)}
 
   <h3 class="section">🤝 HEAD-TO-HEAD</h3>
   ${h2hHTML(h2h)}
