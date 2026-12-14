@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bob_lad AI Football Predictor</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:18px;background:#071525;color:white;font-family:Arial,sans-serif}
@@ -22,6 +23,7 @@ button:disabled{opacity:.6}
 .small{font-size:12px;color:#b9c7d5}
 </style>
 </head>
+
 <body>
 <div class="app">
 <h1>⚽ bob_lad</h1>
@@ -29,11 +31,15 @@ button:disabled{opacity:.6}
 
 <div class="card">
 <h3>Choose your teams</h3>
+
 <label>Home Team</label>
 <input id="home" placeholder="e.g. Arsenal">
+
 <label>Away Team</label>
 <input id="away" placeholder="e.g. Chelsea">
+
 <button id="predictBtn" onclick="predict()">CALCULATE PREDICTION</button>
+
 <div id="result"></div>
 </div>
 </div>
@@ -47,7 +53,9 @@ function poisson(k,lambda){
  return p;
 }
 
-function pct(n){return (n*100).toFixed(1)+"%";}
+function pct(n){
+ return (n*100).toFixed(1)+"%";
+}
 
 function hasErrors(errors){
  if(!errors)return false;
@@ -57,6 +65,7 @@ function hasErrors(errors){
 
 function findTeam(list,name){
  const q=name.toLowerCase().trim();
+
  return list.find(x=>x.team.name.toLowerCase()===q)
  ||list.find(x=>x.team.name.toLowerCase().includes(q))
  ||list.find(x=>q.includes(x.team.name.toLowerCase()));
@@ -66,48 +75,89 @@ function analyse(teamId,matches){
  let scored=0,conceded=0,form="",games=0;
 
  for(const m of matches){
-  if(!["FT","AET","PEN"].includes(m.fixture.status.short))continue;
+  if(!["FT","AET","PEN","PENS"].includes(
+   String(m.fixture.status.short).toUpperCase()
+  ))continue;
 
   const isHome=String(m.teams.home.id)===String(teamId);
   const gf=isHome?m.goals.home:m.goals.away;
   const ga=isHome?m.goals.away:m.goals.home;
 
-  if(gf===null||ga===null)continue;
+  if(gf===null||ga===null||gf===undefined||ga===undefined)continue;
 
-  scored+=gf;
-  conceded+=ga;
+  scored+=Number(gf);
+  conceded+=Number(ga);
   games++;
+
   form+=gf>ga?"W":gf===ga?"D":"L";
  }
 
  return {
-  games,scored,conceded,form:form||"N/A",
+  games,
+  scored,
+  conceded,
+  form:form||"N/A",
   attack:games?scored/games:0,
   defence:games?conceded/games:0
  };
 }
 
+/* DIXON-COLES SCORE MODEL */
+
 function calculate(h,a){
+ const rho=-0.08;
  const scores=[];
- for(let x=0;x<=8;x++){
-  for(let y=0;y<=8;y++){
+ const matrix=[];
+
+ for(let x=0;x<=10;x++){
+  matrix[x]=[];
+
+  for(let y=0;y<=10;y++){
+   let p=poisson(x,h)*poisson(y,a);
+   let tau=1;
+
+   if(x===0&&y===0)tau=1-h*a*rho;
+   if(x===0&&y===1)tau=1+h*rho;
+   if(x===1&&y===0)tau=1+a*rho;
+   if(x===1&&y===1)tau=1-rho;
+
+   p=Math.max(0,p*tau);
+   matrix[x][y]=p;
+
    scores.push({
     score:x+" - "+y,
-    p:poisson(x,h)*poisson(y,a)
+    p
    });
   }
  }
+
  const total=scores.reduce((s,x)=>s+x.p,0);
+
  scores.forEach(x=>x.p/=total);
  scores.sort((x,y)=>y.p-x.p);
 
- const btts=(1-Math.exp(-h))*(1-Math.exp(-a));
- const t=h+a;
- const under=Math.exp(-t)*(1+t+t*t/2);
- const halfH=h*.45,halfA=a*.45,halfT=halfH+halfA;
+ let btts=0;
+ let under=0;
+
+ for(let x=0;x<=10;x++){
+  for(let y=0;y<=10;y++){
+   const probability=matrix[x][y]/total;
+
+   if(x>0&&y>0)btts+=probability;
+   if(x+y<=2)under+=probability;
+  }
+ }
+
+ /* HALF-TIME ESTIMATES */
+
+ const halfH=h*.45;
+ const halfA=a*.45;
+ const halfT=halfH+halfA;
+
  const htOver=1-Math.exp(-halfT)*(1+halfT);
 
  const half=[];
+
  for(let x=0;x<=5;x++){
   for(let y=0;y<=5;y++){
    half.push({
@@ -116,28 +166,38 @@ function calculate(h,a){
    });
   }
  }
+
  const halfTotal=half.reduce((s,x)=>s+x.p,0);
+
  half.forEach(x=>x.p/=halfTotal);
  half.sort((x,y)=>y.p-x.p);
 
  return {
   scores:scores.slice(0,3),
-  btts,under,over:1-under,
-  half:half.slice(0,3),htOver
+  btts,
+  under,
+  over:1-under,
+  half:half.slice(0,3),
+  htOver
  };
 }
 
 async function getJSON(url){
  const r=await fetch(url);
  const data=await r.json();
+
  if(!r.ok)throw new Error(
   data.error||"Football data service error. Please wait and try again."
  );
+
  if(hasErrors(data.errors))throw new Error(
   "Football data service: "+JSON.stringify(data.errors)
  );
+
  return data;
 }
+
+/* MAIN PREDICTION */
 
 async function predict(){
  const home=document.getElementById("home").value.trim();
@@ -149,6 +209,7 @@ async function predict(){
   result.innerText="Enter both team names.";
   return;
  }
+
  if(home.toLowerCase()===away.toLowerCase()){
   result.innerText="Choose two different teams.";
   return;
@@ -168,7 +229,7 @@ async function predict(){
   const at=findTeam(ad.response||[],away);
 
   if(!ht||!at){
-   throw new Error("Team not found. Check the team name and try again.");
+   throw new Error("Team not found. Check the team's official name and try again.");
   }
 
   result.innerText="Loading recent completed matches...";
@@ -186,39 +247,49 @@ async function predict(){
 
   const homeGoals=Math.max(.15,(hm.attack+am.defence)/2);
   const awayGoals=Math.max(.15,(am.attack+hm.defence)/2);
+
   const p=calculate(homeGoals,awayGoals);
 
   result.innerHTML=`
   <h3>📊 TEAM FORM</h3>
+
   <div class="stat">
   <b>${ht.team.name}</b><br>
   Form: ${hm.form}<br>
   Matches: ${hm.games}<br>
   Goals scored: ${hm.scored}<br>
   Goals conceded: ${hm.conceded}<br>
-  Average scored: ${hm.attack.toFixed(2)}
+  Average scored: ${hm.attack.toFixed(2)}<br>
+  Average conceded: ${hm.defence.toFixed(2)}
   </div>
+
   <div class="stat">
   <b>${at.team.name}</b><br>
   Form: ${am.form}<br>
   Matches: ${am.games}<br>
   Goals scored: ${am.scored}<br>
   Goals conceded: ${am.conceded}<br>
-  Average scored: ${am.attack.toFixed(2)}
+  Average scored: ${am.attack.toFixed(2)}<br>
+  Average conceded: ${am.defence.toFixed(2)}
   </div>
 
   <h3>⚽ EXPECTED GOALS</h3>
+
   <div class="stat">
   ${ht.team.name}: ${homeGoals.toFixed(2)}<br>
   ${at.team.name}: ${awayGoals.toFixed(2)}
   </div>
 
   <h3>🏆 TOP 3 CORRECT SCORES</h3>
+
   ${p.scores.map((s,i)=>`
-  <div class="stat">${i+1}. <span class="score">${s.score}</span> — ${pct(s.p)}</div>
+   <div class="stat">
+   ${i+1}. <span class="score">${s.score}</span> — ${pct(s.p)}
+   </div>
   `).join("")}
 
   <h3>📈 MATCH PREDICTIONS</h3>
+
   <div class="stat">
   BTTS: ${p.btts>=.5?"YES":"NO"} (${pct(p.btts)})<br>
   Over 2.5: ${pct(p.over)}<br>
@@ -226,6 +297,7 @@ async function predict(){
   </div>
 
   <h3>⏱️ HALF-TIME PREDICTIONS</h3>
+
   <div class="stat">
   ${p.half.map(s=>s.score+" ("+pct(s.p)+")").join("<br>")}
   <br><br>
@@ -233,12 +305,16 @@ async function predict(){
   </div>
 
   <p class="small">
-  Predictions are statistical estimates based on recent completed
-  matches using a basic Poisson model. They are not guarantees.
+  Predictions are statistical estimates based on recent completed matches.
+  Correct-score estimates use a Dixon-Coles adjustment.
+  Half-time estimates use a Poisson model.
+  These predictions are not guarantees.
   </p>
   `;
+
  }catch(e){
   result.innerText="Error: "+e.message;
+
  }finally{
   btn.disabled=false;
   btn.innerText="CALCULATE PREDICTION";
