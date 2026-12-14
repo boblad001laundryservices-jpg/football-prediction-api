@@ -3,78 +3,265 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bob_lad AI Football Predictor</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#071525;color:white;font-family:Arial,sans-serif}
-.app{max-width:500px;margin:auto}
-h1{color:#20df91;text-align:center;font-size:32px}
-p{text-align:center;color:#b9c7d5}
-.card{background:#13263b;padding:20px;border-radius:14px;margin-top:20px}
+body{margin:0;padding:18px;background:#071525;color:white;font-family:Arial,sans-serif}
+.app{max-width:550px;margin:auto}
+h1{text-align:center;color:#20df91;font-size:32px}
+.subtitle{text-align:center;color:#b9c7d5}
+.card{background:#13263b;padding:18px;border-radius:14px;margin-top:18px}
 label{display:block;margin-top:15px}
 input{width:100%;padding:14px;margin-top:8px;border:0;border-radius:8px;font-size:16px}
 button{width:100%;padding:15px;background:#20df91;border:0;border-radius:8px;margin-top:20px;font-size:17px;font-weight:bold}
 #result{margin-top:20px;line-height:1.7;overflow-wrap:anywhere}
+.stat{background:#203950;padding:12px;border-radius:9px;margin:9px 0}
+.score{color:#20df91;font-weight:bold;font-size:19px}
+.small{font-size:13px;color:#b9c7d5}
 </style>
 </head>
 <body>
 <div class="app">
 <h1>⚽ bob_lad</h1>
-<p>AI FOOTBALL PREDICTOR</p>
+<p class="subtitle">AI FOOTBALL PREDICTOR</p>
+
 <div class="card">
 <h3>Choose your teams</h3>
+
 <label>Home Team</label>
 <input id="home" placeholder="e.g. Arsenal">
+
 <label>Away Team</label>
 <input id="away" placeholder="e.g. Chelsea">
-<button onclick="searchTeams()">SEARCH TEAMS</button>
+
+<button id="predictBtn" onclick="predict()">CALCULATE PREDICTION</button>
 <div id="result"></div>
 </div>
 </div>
+
 <script>
 const API="https://football-prediction-api.boblad001laundryservices.workers.dev";
 
-async function searchTeams(){
-const home=document.getElementById("home").value.trim();
-const away=document.getElementById("away").value.trim();
-const result=document.getElementById("result");
-
-if(!home||!away){
-result.innerText="Please enter both team names.";
-return;
+function poisson(k,lambda){
+ let p=Math.exp(-lambda);
+ for(let i=1;i<=k;i++) p*=lambda/i;
+ return p;
 }
 
-result.innerText="Searching teams...";
-
-try{
-const [h,a]=await Promise.all([
-fetch(API+"/api/teams?search="+encodeURIComponent(home)).then(r=>r.json()),
-fetch(API+"/api/teams?search="+encodeURIComponent(away)).then(r=>r.json())
-]);
-
-if(h.errors?.length||a.errors?.length){
-throw new Error(JSON.stringify(h.errors||a.errors));
+function percentage(n){
+ return (n*100).toFixed(1)+"%";
 }
 
-const ht=h.response?.find(x=>x.team.name.toLowerCase()===home.toLowerCase());
-const at=a.response?.find(x=>x.team.name.toLowerCase()===away.toLowerCase());
+function formData(teamId,matches){
+ let form="";
+ let scored=0,conceded=0,games=0;
 
-if(!ht||!at){
-result.innerText="Team not found. Check spelling and try again.";
-return;
+ for(const m of matches){
+  const home=String(m.teams.home.id)===String(teamId);
+  const gf=home?m.goals.home:m.goals.away;
+  const ga=home?m.goals.away:m.goals.home;
+
+  if(gf===null||ga===null)continue;
+
+  scored+=gf;
+  conceded+=ga;
+  games++;
+
+  form+=gf>ga?"W":gf===ga?"D":"L";
+ }
+
+ return {
+  form:form||"N/A",
+  games,
+  scored,
+  conceded,
+  attack:games?scored/games:0,
+  defence:games?conceded/games:0
+ };
 }
 
-result.innerHTML=
-"<h3>Teams found successfully!</h3>"+
-"<p>🏠 "+ht.team.name+"</p>"+
-"<p>✈️ "+at.team.name+"</p>"+
-"<p>Both teams connected successfully.</p>"+
-"<p>Recent form and predictions are the next features to add.</p>";
+function predictions(homeGoals,awayGoals){
+ const scores=[];
 
-}catch(error){
-result.innerText="Error: "+error.message;
+ for(let h=0;h<=8;h++){
+  for(let a=0;a<=8;a++){
+   scores.push({
+    score:h+" - "+a,
+    probability:poisson(h,homeGoals)*poisson(a,awayGoals)
+   });
+  }
+ }
+
+ const total=scores.reduce((s,x)=>s+x.probability,0);
+ scores.forEach(x=>x.probability/=total);
+ scores.sort((a,b)=>b.probability-a.probability);
+
+ const btts=(1-Math.exp(-homeGoals))*(1-Math.exp(-awayGoals));
+
+ const totalGoals=homeGoals+awayGoals;
+ const under25=Math.exp(-totalGoals)*
+  (1+totalGoals+(totalGoals**2)/2);
+ const over25=1-under25;
+
+ const halfHome=homeGoals*0.45;
+ const halfAway=awayGoals*0.45;
+ const halfTotal=halfHome+halfAway;
+ const htOver15=1-Math.exp(-halfTotal)*(1+halfTotal);
+
+ const halfScores=[];
+ for(let h=0;h<=5;h++){
+  for(let a=0;a<=5;a++){
+   halfScores.push({
+    score:h+" - "+a,
+    probability:poisson(h,halfHome)*poisson(a,halfAway)
+   });
+  }
+ }
+ halfScores.sort((a,b)=>b.probability-a.probability);
+
+ return {
+  scores:scores.slice(0,3),
+  btts,
+  over25,
+  under25,
+  halfScores:halfScores.slice(0,3),
+  htOver15
+ };
 }
+
+async function predict(){
+ const home=document.getElementById("home").value.trim();
+ const away=document.getElementById("away").value.trim();
+ const result=document.getElementById("result");
+ const btn=document.getElementById("predictBtn");
+
+ if(!home||!away){
+  result.innerText="Please enter both team names.";
+  return;
+ }
+
+ if(home.toLowerCase()===away.toLowerCase()){
+  result.innerText="Please enter two different teams.";
+  return;
+ }
+
+ btn.disabled=true;
+ btn.innerText="CALCULATING...";
+ result.innerText="Searching teams and analysing recent matches...";
+
+ try{
+  const [hResponse,aResponse]=await Promise.all([
+   fetch(API+"/api/teams?search="+encodeURIComponent(home)).then(r=>r.json()),
+   fetch(API+"/api/teams?search="+encodeURIComponent(away)).then(r=>r.json())
+  ]);
+
+  if(hResponse.errors?.length||aResponse.errors?.length){
+   throw new Error("Football data service error: "+JSON.stringify(hResponse.errors||aResponse.errors));
+  }
+
+  const ht=hResponse.response?.find(x=>
+   x.team.name.toLowerCase()===home.toLowerCase()
+  );
+  const at=aResponse.response?.find(x=>
+   x.team.name.toLowerCase()===away.toLowerCase()
+  );
+
+  if(!ht||!at){
+   throw new Error("Team not found. Check the official team names.");
+  }
+
+  result.innerText="Getting the last five matches...";
+
+  const response=await fetch(
+   API+"/api/form?homeId="+ht.team.id+"&awayId="+at.team.id
+  );
+
+  const data=await response.json();
+
+  if(!response.ok||data.error){
+   throw new Error(data.error||"Could not retrieve match statistics.");
+  }
+
+  const hm=formData(ht.team.id,data.home.matches||[]);
+  const am=formData(at.team.id,data.away.matches||[]);
+
+  if(hm.games===0||am.games===0){
+   throw new Error("Not enough completed match data for one or both teams.");
+  }
+
+  const expectedHome=Math.max(0.15,
+   (hm.attack+am.defence)/2
+  );
+  const expectedAway=Math.max(0.15,
+   (am.attack+hm.defence)/2
+  );
+
+  const pred=predictions(expectedHome,expectedAway);
+
+  result.innerHTML=`
+   <h3>📊 TEAM FORM</h3>
+   <div class="stat">
+    <b>${ht.team.name}</b><br>
+    Last matches: ${hm.form}<br>
+    Games analysed: ${hm.games}<br>
+    Goals scored: ${hm.scored}<br>
+    Goals conceded: ${hm.conceded}<br>
+    Average goals scored: ${hm.attack.toFixed(2)}
+   </div>
+   <div class="stat">
+    <b>${at.team.name}</b><br>
+    Last matches: ${am.form}<br>
+    Games analysed: ${am.games}<br>
+    Goals scored: ${am.scored}<br>
+    Goals conceded: ${am.conceded}<br>
+    Average goals scored: ${am.attack.toFixed(2)}
+   </div>
+
+   <h3>⚽ EXPECTED GOALS</h3>
+   <div class="stat">
+    ${ht.team.name}: <b>${expectedHome.toFixed(2)}</b><br>
+    ${at.team.name}: <b>${expectedAway.toFixed(2)}</b>
+   </div>
+
+   <h3>🏆 TOP 3 CORRECT SCORES</h3>
+   ${pred.scores.map((s,i)=>`
+    <div class="stat">
+     ${i+1}. <span class="score">${s.score}</span>
+     — ${percentage(s.probability)}
+    </div>`).join("")}
+
+   <h3>📈 MATCH MARKETS</h3>
+   <div class="stat">
+    BTTS — ${pred.btts>=0.5?"YES":"NO"} (${percentage(pred.btts)})<br>
+    Over 2.5 goals — ${percentage(pred.over25)}<br>
+    Under 2.5 goals — ${percentage(pred.under25)}
+   </div>
+
+   <h3>⏱️ HALF-TIME PREDICTIONS</h3>
+   <div class="stat">
+    Most likely half-time scores:<br>
+    ${pred.halfScores.map(s=>
+     s.score+" ("+percentage(s.probability)+")"
+    ).join("<br>")}
+    <br><br>
+    HT Over 1.5 — ${pred.htOver15>=0.5?"YES":"NO"}
+    (${percentage(pred.htOver15)})
+   </div>
+
+   <p class="small">
+    Estimates based on recent completed matches and a basic
+    Poisson model. Probabilities are estimates, not guarantees.
+    Half-time estimates use an assumed 45% share of expected goals.
+   </p>
+  `;
+
+ }catch(error){
+  result.innerText="Error: "+error.message;
+ }finally{
+  btn.disabled=false;
+  btn.innerText="CALCULATE PREDICTION";
+ }
 }
 </script>
 </body>
