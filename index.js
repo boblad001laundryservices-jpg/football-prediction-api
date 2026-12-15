@@ -1006,73 +1006,21 @@ export default {
     // SHARED LEAGUE STANDINGS
     // =====================================
 
-    async function loadLeague(teamId) {
-      const teamResult = await sportApi(
-        "/teams/" + encodeURIComponent(teamId),
-        360
-      );
-
-      if (!teamResult.ok) {
-        return {
-          error: "Could not load team information.",
-          status: teamResult.status || 502,
-          details: teamResult.data
-        };
-      }
-
+    async function loadLeague(teamId, competitionId) {
+      if (!validId(teamId) || !validId(competitionId)) return { error: "A valid teamId and selected competitionId are required.", status: 400 };
+      const teamResult = await sportApi("/teams/" + encodeURIComponent(teamId), 360);
+      if (!teamResult.ok) return { error: "Could not load team information.", status: teamResult.status || 502, details: teamResult.data };
       const team = teamResult.data.team || {};
-      const leagueId = team.league_id || team.league?.id;
-
-      if (!leagueId) {
-        return {
-          error: "No league information is available for this team.",
-          status: 404
-        };
-      }
-
-      const standingsResult = await sportApi(
-        "/standings/" + encodeURIComponent(leagueId),
-        180
-      );
-
-      if (!standingsResult.ok) {
-        return {
-          error: "Could not load league standings.",
-          status: standingsResult.status || 502,
-          details: standingsResult.data
-        };
-      }
-
+      const standingsResult = await sportApi("/standings/" + encodeURIComponent(competitionId), 180);
+      if (!standingsResult.ok) return { error: "Could not load standings for the selected competition.", status: standingsResult.status || 502, details: standingsResult.data };
       const standings = standingsResult.data;
-      let rows = Array.isArray(standings.data)
-        ? [...standings.data]
-        : [];
-
-      if (Array.isArray(standings.groups)) {
-        for (const group of standings.groups) {
-          const groupRows = Array.isArray(group.data)
-            ? group.data
-            : Array.isArray(group.table)
-              ? group.table
-              : [];
-
-          rows.push(...groupRows);
-        }
-      }
-
-      const uniqueRows = [...new Map(
-        rows.filter(row => row.team?.id != null)
-          .map(row => [String(row.team.id), row])
-      ).values()];
-
-      return {
-        team,
-        leagueId,
-        standings,
-        uniqueRows,
-        teamResult,
-        standingsResult
-      };
+      const returnedLeagueId = standings.league?.id ?? standings.league_id ?? standings.competition?.id ?? null;
+      if (returnedLeagueId != null && String(returnedLeagueId) !== String(competitionId)) return { error: "The standings API returned a different competition. Prediction blocked.", status: 409 };
+      let rows = Array.isArray(standings.data) ? [...standings.data] : [];
+      if (Array.isArray(standings.groups)) for (const group of standings.groups) rows.push(...(Array.isArray(group.data) ? group.data : Array.isArray(group.table) ? group.table : []));
+      const uniqueRows = [...new Map(rows.filter(row => row.team?.id != null).map(row => [String(row.team.id), row])).values()];
+      if (!uniqueRows.some(row => String(row.team.id) === String(teamId))) return { error: (team.name || "This team") + " is not listed in the selected competition standings. Prediction blocked to avoid using statistics from another league.", status: 409, competition: standings.league?.name || "", competitionId: String(competitionId) };
+      return { team, leagueId: String(competitionId), standings, uniqueRows, teamResult, standingsResult };
     }
 
     // =====================================
@@ -1081,14 +1029,11 @@ export default {
 
     if (url.pathname === "/api/season") {
       const teamId = url.searchParams.get("teamId");
+      const competitionId = url.searchParams.get("competitionId");
 
-      if (!validId(teamId)) {
-        return reply({
-          error: "A valid teamId is required."
-        }, 400);
-      }
+      if (!validId(teamId) || !validId(competitionId)) return reply({ error: "A valid teamId and selected competitionId are required." }, 400);
 
-      const loaded = await loadLeague(teamId);
+      const loaded = await loadLeague(teamId, competitionId);
 
       if (loaded.error) {
         return reply({
@@ -1141,14 +1086,11 @@ export default {
 
     if (url.pathname === "/api/league-average") {
       const teamId = url.searchParams.get("teamId");
+      const competitionId = url.searchParams.get("competitionId");
 
-      if (!validId(teamId)) {
-        return reply({
-          error: "A valid teamId is required."
-        }, 400);
-      }
+      if (!validId(teamId) || !validId(competitionId)) return reply({ error: "A valid teamId and selected competitionId are required." }, 400);
 
-      const loaded = await loadLeague(teamId);
+      const loaded = await loadLeague(teamId, competitionId);
 
       if (loaded.error) {
         return reply({
@@ -1354,117 +1296,45 @@ export default {
     if (url.pathname === "/api/form") {
       const homeId = url.searchParams.get("homeId");
       const awayId = url.searchParams.get("awayId");
-
-      if (
-        !validId(homeId) ||
-        !validId(awayId) ||
-        homeId === awayId
-      ) {
-        return reply({
-          error: "Two different valid team IDs are required."
-        }, 400);
-      }
-
+      const competitionId = url.searchParams.get("competitionId");
+      if (!validId(homeId) || !validId(awayId) || !validId(competitionId) || homeId === awayId) return reply({ error: "Two different team IDs and a valid selected competitionId are required." }, 400);
       const [homeResult, awayResult] = await Promise.all([
         sportApi("/teams/" + encodeURIComponent(homeId), 60),
         sportApi("/teams/" + encodeURIComponent(awayId), 60)
       ]);
-
-      if (!homeResult.ok || !awayResult.ok) {
-        return reply({
-          error: "Could not load team form.",
-          homeError: homeResult.ok ? null : homeResult.data,
-          awayError: awayResult.ok ? null : awayResult.data
-        }, 502);
-      }
-
+      if (!homeResult.ok || !awayResult.ok) return reply({ error: "Could not load team form.", homeError: homeResult.ok ? null : homeResult.data, awayError: awayResult.ok ? null : awayResult.data }, 502);
       const homeTeam = homeResult.data.team || {};
       const awayTeam = awayResult.data.team || {};
-
-      function completedMatches(payload, teamId) {
-        const matches = Array.isArray(payload.matches)
-          ? payload.matches
-          : Array.isArray(payload.results)
-            ? payload.results
-            : [];
-
-        return matches.filter(match =>
-          isFinished(String(match.status || "").toUpperCase())
-        ).sort((a, b) =>
-          new Date(b.date || b.datetime || 0) -
-          new Date(a.date || a.datetime || 0)
-        ).slice(0, 5).map(match => {
-          const homeIdValue = Number(
-            match.home_id ??
-            (match.home_slug === (payload.team || {}).slug
-              ? teamId
-              : NaN)
-          );
-
-          const awayIdValue = Number(
-            match.away_id ??
-            (match.away_slug === (payload.team || {}).slug
-              ? teamId
-              : NaN)
-          );
-
+      function completedCompetitionMatches(payload, teamId) {
+        const matches = Array.isArray(payload.matches) ? payload.matches : Array.isArray(payload.results) ? payload.results : [];
+        const matching = matches.filter(match => {
+          const id = match.league_id ?? match.league?.id ?? match.competition_id ?? match.competition?.id ?? null;
+          return id != null && String(id) === String(competitionId) && isFinished(String(match.status || "").toUpperCase());
+        }).sort((a, b) => new Date(b.date || b.datetime || 0) - new Date(a.date || a.datetime || 0)).slice(0, 5);
+        return matching.map(match => {
+          const hId = Number(match.home_id ?? (match.home_slug === (payload.team || {}).slug ? teamId : NaN));
+          const aId = Number(match.away_id ?? (match.away_slug === (payload.team || {}).slug ? teamId : NaN));
           return {
-            fixture: {
-              id: match.id,
-              date: match.date || match.datetime || "",
-              timestamp: match.kickoff_utc
-                ? Math.floor(
-                    new Date(match.kickoff_utc).getTime() / 1000
-                  )
-                : null,
-              status: {
-                short: String(match.status || "FT").toUpperCase(),
-                long: match.status || "Full Time"
-              }
-            },
-            league: { name: match.league_name || "" },
-            teams: {
-              home: {
-                id: Number.isFinite(homeIdValue)
-                  ? homeIdValue
-                  : null,
-                name: match.home_team || "Home team"
-              },
-              away: {
-                id: Number.isFinite(awayIdValue)
-                  ? awayIdValue
-                  : null,
-                name: match.away_team || "Away team"
-              }
-            },
-            goals: {
-              home: match.home_score,
-              away: match.away_score
-            },
-            score: {
-              halftime: { home: null, away: null }
-            }
+            fixture: { id: match.id, date: match.date || match.datetime || "", timestamp: match.kickoff_utc ? Math.floor(new Date(match.kickoff_utc).getTime() / 1000) : null, status: { short: String(match.status || "FT").toUpperCase(), long: match.status || "Full Time" } },
+            league: { id: String(competitionId), name: match.league_name || "" },
+            teams: { home: { id: Number.isFinite(hId) ? hId : null, name: match.home_team || "Home team" }, away: { id: Number.isFinite(aId) ? aId : null, name: match.away_team || "Away team" } },
+            goals: { home: match.home_score, away: match.away_score },
+            score: { halftime: { home: null, away: null } }
           };
         });
       }
-
+      const homeMatches = completedCompetitionMatches(homeResult.data, homeId);
+      const awayMatches = completedCompetitionMatches(awayResult.data, awayId);
+      if (!homeMatches.length || !awayMatches.length) return reply({
+        error: "Verified recent form is unavailable for both teams in the selected competition. Prediction blocked rather than mixing statistics from other leagues.",
+        competitionId: String(competitionId), homeMatchesFound: homeMatches.length, awayMatchesFound: awayMatches.length
+      }, 409);
       return reply({
-        season: new Date().getUTCFullYear(),
-        home: completedMatches(homeResult.data, homeId),
-        away: completedMatches(awayResult.data, awayId),
-        teams: {
-          home: {
-            id: homeTeam.id || Number(homeId),
-            name: homeTeam.name || "Home team"
-          },
-          away: {
-            id: awayTeam.id || Number(awayId),
-            name: awayTeam.name || "Away team"
-          }
-        },
+        source: "SportAPI", competitionId: String(competitionId),
+        home: homeMatches, away: awayMatches,
+        teams: { home: { id: homeTeam.id || Number(homeId), name: homeTeam.name || "Home team" }, away: { id: awayTeam.id || Number(awayId), name: awayTeam.name || "Away team" } },
         cached: homeResult.cached && awayResult.cached,
-        source: "SportAPI",
-        note: "Half-time scores are not included in this team-results response."
+        note: "Recent form is filtered to completed matches carrying the exact selected competition ID. Half-time scores are not included."
       });
     }
 
