@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bob_lad | Poisson + Dixon-Coles Calculator</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#192840;--line:#2a3b55;--text:#eef4ff;--muted:#9aabc2;--green:#39d98a;--blue:#6ca8ff;--amber:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#101b2d 60%,#0b1220);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1050px;margin:auto;padding:24px 16px 48px}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}.brand{font-weight:900;font-size:24px;letter-spacing:.3px}.brand span{color:var(--green)}.tag{color:var(--green);border:1px solid #246849;background:#102c25;padding:5px 10px;border-radius:30px;font-size:12px}
+h1{font-size:clamp(25px,5vw,38px);line-height:1.12;margin:8px 0}.sub{color:var(--muted);margin:0 0 22px}.panel{background:rgba(18,29,48,.96);border:1px solid var(--line);border-radius:17px;padding:18px;margin:14px 0;box-shadow:0 10px 30px #0002}.panel h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label{display:block;color:var(--muted);font-size:13px;margin-bottom:5px}input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0c1728;color:var(--text);font:inherit;outline:none}input:focus{border-color:var(--blue)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:10px;padding:12px 17px;font-weight:800;font-size:14px;cursor:pointer}.primary{background:var(--green);color:#062116}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric{background:#0c1728;border:1px solid var(--line);border-radius:12px;padding:13px}.metric strong{display:block;font-size:25px;line-height:1.2}.metric small{color:var(--muted)}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:14px}.score{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}.score:last-child{border:0}.score b{font-size:20px}.pct{font-variant-numeric:tabular-nums;color:var(--green);font-weight:800}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px;font-weight:600}td:last-child,th:last-child{text-align:right}.bar{height:7px;background:#26364d;border-radius:10px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:var(--green);border-radius:10px}
+.matrix-wrap{overflow:auto}.matrix{min-width:520px}.matrix td,.matrix th{text-align:center;padding:7px 5px;font-size:12px}.matrix td{background:#0d192a}.matrix td.hot{background:#164735;color:#d9ffec;font-weight:800}
+.note{color:var(--muted);font-size:12px}.footer{color:var(--muted);font-size:12px;text-align:center;margin-top:22px}
+@media(max-width:700px){.metrics{grid-template-columns:repeat(2,1fr)}.results{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}.head{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body><main>
+<header class="head"><div class="brand">⚽ bob_<span>lad</span></div><div class="tag">STANDALONE CALCULATOR</div></header>
+<h1>Poisson + Dixon-Coles</h1><p class="sub">Estimate score probabilities and common betting markets using expected goals (λ) and the Dixon-Coles low-score correction (ρ).</p>
+<section class="panel">
+<h2>Match inputs</h2>
+<div class="grid">
+<div><label for="home">Home team</label><input id="home" value="Home Team"></div>
+<div><label for="away">Away team</label><input id="away" value="Away Team"></div>
+<div><label for="lh">Home expected goals (λ)</label><input id="lh" type="number" min="0.01" max="8" step="0.01" value="1.55"></div>
+<div><label for="la">Away expected goals (λ)</label><input id="la" type="number" min="0.01" max="8" step="0.01" value="1.15"></div>
+<div><label for="rho">Dixon-Coles rho (ρ)</label><input id="rho" type="number" min="-0.5" max="0.5" step="0.01" value="-0.08"></div>
+<div><label for="maxgoals">Score grid maximum (goals per team)</label><input id="maxgoals" type="number" min="5" max="15" step="1" value="10"></div>
+</div>
+<div class="actions"><button class="primary" id="calc">Calculate prediction</button><button class="secondary" id="reset">Reset example</button></div>
+<p class="note">Use team-specific λ values and a rho estimated from historical league data for meaningful forecasts. The default values are illustrative.</p>
+<div id="error" role="alert" style="color:#ff9c9c;margin-top:10px"></div>
+</section>
+<div id="output" aria-live="polite">
+<section class="panel"><h2 id="fixture">Home Team vs Away Team</h2><div class="metrics">
+<div class="metric"><strong id="xgh">1.55</strong><small>Home λ</small></div><div class="metric"><strong id="xga">1.15</strong><small>Away λ</small></div><div class="metric"><strong id="xgt">2.70</strong><small>Expected total</small></div><div class="metric"><strong id="xgr">−0.08</strong><small>Rho</small></div></div></section>
+<div class="results">
+<section class="panel"><h2>Top 3 correct scores</h2><div id="top"></div></section>
+<section class="panel"><h2>Match result (1X2)</h2><div id="result"></div></section>
+<section class="panel"><h2>Over / Under goals</h2><div id="totals"></div></section>
+<section class="panel"><h2>Both teams to score</h2><div id="btts"></div><h2 style="margin-top:20px">Double chance</h2><div id="double"></div></section>
+</div>
+<section class="panel"><h2>Correct-score probability matrix</h2><p class="note">Rows are home goals; columns are away goals. Displayed cells are normalized within the selected score grid.</p><div class="matrix-wrap"><table class="matrix" id="matrix"></table></div></section>
+</div>
+<p class="footer">Model output is probability, not certainty. This tool does not guarantee betting outcomes.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const pct=x=>(100*x).toFixed(2)+'%';
+const poisson=(k,l)=>Math.exp(-l+k*Math.log(l)-Array.from({length:k},(_,i)=>Math.log(i+1)).reduce((a,b)=>a+b,0));
+function calculate(){
+ const h=$('home').value.trim()||'Home Team', a=$('away').value.trim()||'Away Team';
+ const lh=Number($('lh').value),la=Number($('la').value),rho=Number($('rho').value),n=Math.floor(Number($('maxgoals').value));
+ $('error').textContent='';
+ if(!Number.isFinite(lh)||!Number.isFinite(la)||lh<=0||la<=0||lh>8||la>8||!Number.isFinite(rho)||rho<-.5||rho>.5||!Number.isInteger(n)||n<5||n>15){$('error').textContent='Enter λ values from 0.01 to 8, rho from -0.50 to 0.50, and a grid maximum from 5 to 15.';return;}
+ let cells=[],sum=0;
+ for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
+  let tau=1;
+  if(i===0&&j===0)tau=1-lh*la*rho;
+  else if(i===0&&j===1)tau=1+lh*rho;
+  else if(i===1&&j===0)tau=1+la*rho;
+  else if(i===1&&j===1)tau=1-rho;
+  const p=poisson(i,lh)*poisson(j,la)*tau;
+  if(p<0){$('error').textContent='These inputs produce a negative adjusted score probability. Try a less extreme rho.';return;}
+  cells.push({i,j,p});sum+=p;
+ }
+ cells.forEach(c=>c.p/=sum);
+ const get=(i,j)=>cells.find(c=>c.i===i&&c.j===j)?.p||0;
+ const home=cells.filter(c=>c.i>c.j).reduce((s,c)=>s+c.p,0);
+ const draw=cells.filter(c=>c.i===c.j).reduce((s,c)=>s+c.p,0);
+ const away=cells.filter(c=>c.i<c.j).reduce((s,c)=>s+c.p,0);
+ const over=line=>cells.filter(c=>c.i+c.j>line).reduce((s,c)=>s+c.p,0);
+ const btts=cells.filter(c=>c.i>0&&c.j>0).reduce((s,c)=>s+c.p,0);
+ $('fixture').textContent=h+' vs '+a;
+ $('xgh').textContent=lh.toFixed(2);$('xga').textContent=la.toFixed(2);$('xgt').textContent=(lh+la).toFixed(2);$('xgr').textContent=rho.toFixed(2);
+ const top=[...cells].sort((x,y)=>y.p-x.p).slice(0,3);
+ $('top').innerHTML=top.map((c,i)=>`<div class="score"><span><b>${i+1}. ${c.i}–${c.j}</b><br><small>${h} ${c.i} · ${a} ${c.j}</small></span><span class="pct">${pct(c.p)}</span></div>`).join('');
+ const rows=[['Home win (1)',home],['Draw (X)',draw],['Away win (2)',away]];
+ $('result').innerHTML=rows.map(([name,v])=>`<div class="score"><span>${name}</span><span class="pct">${pct(v)}</span></div>`).join('');
+ const totals=[.5,1.5,2.5,3.5,4.5].map(x=>{let o=over(x);return `<tr><td>Over ${x.toFixed(1)}</td><td>${pct(o)}</td><td>${pct(1-o)}</td></tr>`}).join('');
+ $('totals').innerHTML=`<table><thead><tr><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>${totals}</tbody></table>`;
+ $('btts').innerHTML=`<div class="score"><span>BTTS Yes</span><span class="pct">${pct(btts)}</span></div><div class="score"><span>BTTS No</span><span class="pct">${pct(1-btts)}</span></div>`;
+ $('double').innerHTML=`<div class="score"><span>1X</span><span class="pct">${pct(home+draw)}</span></div><div class="score"><span>X2</span><span class="pct">${pct(draw+away)}</span></div><div class="score"><span>12</span><span class="pct">${pct(home+away)}</span></div>`;
+ let matrix='<thead><tr><th>H \\ A</th>'+Array.from({length:n+1},(_,j)=>`<th>${j}</th>`).join('')+'</tr></thead><tbody>';
+ for(let i=0;i<=n;i++){matrix+=`<tr><th>${i}</th>`;for(let j=0;j<=n;j++){let c=get(i,j);matrix+=`<td class="${top.some(t=>t.i===i&&t.j===j)?'hot':''}">${(100*c).toFixed(1)}%</td>`}matrix+='</tr>'}
+ $('matrix').innerHTML=matrix+'</tbody>';
+}
+$('calc').addEventListener('click',calculate);
+$('reset').addEventListener('click',()=>{$('home').value='Home Team';$('away').value='Away Team';$('lh').value='1.55';$('la').value='1.15';$('rho').value='-0.08';$('maxgoals').value='10';calculate()});
+calculate();
+</script></body></html>
