@@ -43,7 +43,7 @@ export default {
 
       const apiUrl = "https://sportapi.ai/api" + path;
       const cacheKey = new Request(
-        url.origin + "/__sportapi_cache?url=" +
+        url.origin + "/__sportapi_cache_v2?url=" +
         encodeURIComponent(apiUrl)
       );
 
@@ -1008,10 +1008,10 @@ export default {
 
     async function loadLeague(teamId, competitionId) {
       if (!validId(teamId) || !validId(competitionId)) return { error: "A valid teamId and selected competitionId are required.", status: 400 };
-      const teamResult = await sportApi("/teams/" + encodeURIComponent(teamId), 360);
+      const teamResult = await sportApi("/teams/" + encodeURIComponent(teamId), 5);
       if (!teamResult.ok) return { error: "Could not load team information.", status: teamResult.status || 502, details: teamResult.data };
       const team = teamResult.data.team || {};
-      const standingsResult = await sportApi("/standings/" + encodeURIComponent(competitionId), 180);
+      const standingsResult = await sportApi("/standings/" + encodeURIComponent(competitionId), 5);
       if (!standingsResult.ok) return { error: "Could not load standings for the selected competition.", status: standingsResult.status || 502, details: standingsResult.data };
       const standings = standingsResult.data;
       const returnedLeagueId = standings.league?.id ?? standings.league_id ?? standings.competition?.id ?? null;
@@ -1301,8 +1301,8 @@ export default {
       const competitionId = url.searchParams.get("competitionId");
       if (!validId(homeId) || !validId(awayId) || !validId(competitionId) || homeId === awayId) return reply({ error: "Two different team IDs and a valid selected competitionId are required." }, 400);
       const [homeResult, awayResult] = await Promise.all([
-        sportApi("/teams/" + encodeURIComponent(homeId), 60),
-        sportApi("/teams/" + encodeURIComponent(awayId), 60)
+        sportApi("/teams/" + encodeURIComponent(homeId), 5),
+        sportApi("/teams/" + encodeURIComponent(awayId), 5)
       ]);
       if (!homeResult.ok || !awayResult.ok) return reply({ error: "Could not load team form.", homeError: homeResult.ok ? null : homeResult.data, awayError: awayResult.ok ? null : awayResult.data }, 502);
       const homeTeam = homeResult.data.team || {};
