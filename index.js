@@ -1331,12 +1331,51 @@ export default {
         error: "Verified recent form is unavailable for both teams in the selected competition. Prediction blocked rather than mixing statistics from other leagues.",
         competitionId: String(competitionId), homeMatchesFound: homeMatches.length, awayMatchesFound: awayMatches.length
       }, 409);
+
+      // Completed fixture details include verified ht_home and ht_away scores.
+      // Cache these historical details for 24 hours and fetch each fixture only once.
+      const uniqueFixtureIds = [...new Set([...homeMatches, ...awayMatches]
+        .map(match => match.fixture?.id)
+        .filter(id => id !== null && id !== undefined && String(id) !== ""))];
+      const detailResults = await Promise.all(uniqueFixtureIds.map(id =>
+        sportApi("/fixtures/" + encodeURIComponent(id), 1440)
+      ));
+      const halfTimeByFixture = new Map();
+      detailResults.forEach((result, index) => {
+        if (!result.ok) return;
+        const fixture = result.data.fixture || result.data;
+        const htHome = fixture.ht_home ?? fixture.halftime_home ?? fixture.score?.halftime?.home ?? null;
+        const htAway = fixture.ht_away ?? fixture.halftime_away ?? fixture.score?.halftime?.away ?? null;
+        const homeScore = fixture.home_score ?? fixture.goals?.home ?? null;
+        const awayScore = fixture.away_score ?? fixture.goals?.away ?? null;
+        const values = [htHome, htAway, homeScore, awayScore].map(value =>
+          value === null || value === undefined || value === "" ? null : Number(value)
+        );
+        const valid = values.every(value => Number.isInteger(value) && value >= 0) &&
+          values[0] <= values[2] && values[1] <= values[3];
+        if (valid) halfTimeByFixture.set(String(uniqueFixtureIds[index]), {
+          home: values[0], away: values[1]
+        });
+      });
+      for (const match of [...homeMatches, ...awayMatches]) {
+        const halftime = halfTimeByFixture.get(String(match.fixture?.id));
+        if (halftime) match.score.halftime = halftime;
+      }
+      const halfTimeMatchesFound = new Set([...homeMatches, ...awayMatches]
+        .filter(match => match.score?.halftime?.home !== null &&
+          match.score?.halftime?.home !== undefined &&
+          match.score?.halftime?.away !== null &&
+          match.score?.halftime?.away !== undefined)
+        .map(match => String(match.fixture.id))).size;
+
       return reply({
         source: "SportAPI", competitionId: String(competitionId),
         home: homeMatches, away: awayMatches,
         teams: { home: { id: homeTeam.id || Number(homeId), name: homeTeam.name || "Home team" }, away: { id: awayTeam.id || Number(awayId), name: awayTeam.name || "Away team" } },
-        cached: homeResult.cached && awayResult.cached,
-        note: "Recent form is filtered to completed matches carrying the exact selected competition ID. Half-time scores are not included."
+        halfTimeMatchesFound,
+        halfTimeMatchesRequested: uniqueFixtureIds.length,
+        cached: Boolean(homeResult.cached || awayResult.cached || detailResults.some(result => result.cached)),
+        note: "Recent form is filtered to completed matches carrying the exact selected competition ID. Half-time scores are loaded from each completed fixture's detail record when available."
       });
     }
 
