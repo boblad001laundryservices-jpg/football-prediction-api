@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b1220"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icon.svg">
 <title>bob_lad | Poisson + Dixon-Coles Calculator</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#192840;--line:#2a3b55;--text:#eef4ff;--muted:#9aabc2;--green:#39d98a;--blue:#6ca8ff;--amber:#ffc66d}
@@ -93,4 +93,5 @@ function calculate(){
 $('calc').addEventListener('click',calculate);
 $('reset').addEventListener('click',()=>{$('home').value='Home Team';$('away').value='Away Team';$('lh').value='1.55';$('la').value='1.15';$('rho').value='-0.08';$('maxgoals').value='10';calculate()});
 calculate();
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script></body></html>
