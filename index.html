@@ -52,7 +52,7 @@ hr{border:0;border-top:1px solid #29465e;margin:14px 0}
 <h2>📊 PRE-MATCH PREDICTION</h2>
 <label for="competition">Choose competition</label>
 <input id="competition" type="text" list="competitionOptions" placeholder="Type to search a competition..." autocomplete="off" disabled><datalist id="competitionOptions"></datalist>
-<div id="competitionStatus" class="status">Connecting to football data...</div><div class="help">Competition check: form, season statistics and league averages must match the selected competition ID. If the API cannot verify that match, prediction is blocked.</div>
+<div id="competitionStatus" class="status">Connecting to football data...</div><div class="help">Competition verification: the API must confirm the exact selected competition ID for recent form, season statistics and league averages. If any source cannot confirm it, no prediction is issued.</div>
 
 <label for="homeSearch">Home team</label>
 <div class="team-search"><input id="homeSearch" placeholder="Type home team name" autocomplete="off"><div id="homeSuggestions" class="suggestions" hidden></div></div>
