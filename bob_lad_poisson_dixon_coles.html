@@ -47,6 +47,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 <section class="panel"><h2>Top 3 correct scores</h2><div id="top"></div></section>
 <section class="panel"><h2>Match result (1X2)</h2><div id="result"></div></section>
 <section class="panel"><h2>Over / Under goals</h2><div id="totals"></div></section>
+<section class="panel"><h2>Both halves over 1.5 goals</h2><div id="bothhalves"></div><p class="note">Estimate assumes goals are split evenly between the two halves and that half-goal totals are independent.</p></section>
 <section class="panel"><h2>Both teams to score</h2><div id="btts"></div><h2 style="margin-top:20px">Double chance</h2><div id="double"></div></section>
 </div>
 <section class="panel"><h2>Correct-score probability matrix</h2><p class="note">Rows are home goals; columns are away goals. Displayed cells are normalized within the selected score grid.</p><div class="matrix-wrap"><table class="matrix" id="matrix"></table></div></section>
@@ -85,6 +86,9 @@ function calculate(){
  const away=cells.filter(c=>c.i<c.j).reduce((s,c)=>s+c.p,0);
  const over=line=>cells.filter(c=>c.i+c.j>line).reduce((s,c)=>s+c.p,0);
  const btts=cells.filter(c=>c.i>0&&c.j>0).reduce((s,c)=>s+c.p,0);
+ const halfTotalLambda=(lh+la)/2;
+ const oneHalfOver15=1-Math.exp(-halfTotalLambda)*(1+halfTotalLambda);
+ const bothHalvesOver15=oneHalfOver15*oneHalfOver15;
  $('fixture').textContent=h+' vs '+a;
  $('xgh').textContent=lh.toFixed(2);$('xga').textContent=la.toFixed(2);$('xgt').textContent=(lh+la).toFixed(2);$('xgr').textContent=rho.toFixed(2);
  const top=[...cells].sort((x,y)=>y.p-x.p).slice(0,3);
@@ -93,6 +97,7 @@ function calculate(){
  $('result').innerHTML=rows.map(([name,v])=>`<div class="score"><span>${name}</span><span class="pct">${pct(v)}</span></div>`).join('');
  const totals=[.5,1.5,2.5,3.5,4.5].map(x=>{let o=over(x);return `<tr><td>Over ${x.toFixed(1)}</td><td>${pct(o)}</td><td>${pct(1-o)}</td></tr>`}).join('');
  $('totals').innerHTML=`<table><thead><tr><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>${totals}</tbody></table>`;
+ $('bothhalves').innerHTML=`<div class="score"><span>Yes — both halves over 1.5</span><span class="pct">${pct(bothHalvesOver15)}</span></div><div class="score"><span>No — at least one half under 1.5</span><span class="pct">${pct(1-bothHalvesOver15)}</span></div>`;
  $('btts').innerHTML=`<div class="score"><span>BTTS Yes</span><span class="pct">${pct(btts)}</span></div><div class="score"><span>BTTS No</span><span class="pct">${pct(1-btts)}</span></div>`;
  $('double').innerHTML=`<div class="score"><span>1X</span><span class="pct">${pct(home+draw)}</span></div><div class="score"><span>X2</span><span class="pct">${pct(draw+away)}</span></div><div class="score"><span>12</span><span class="pct">${pct(home+away)}</span></div>`;
  let matrix='<thead><tr><th>H \\ A</th>'+Array.from({length:n+1},(_,j)=>`<th>${j}</th>`).join('')+'</tr></thead><tbody>';
