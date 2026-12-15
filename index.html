@@ -70,14 +70,6 @@ hr{border:0;border-top:1px solid #29465e;margin:14px 0}
 </section>
 
 <section class="card">
-<h2>🔴 LIVE MATCH CENTRE</h2>
-<div id="liveStatus" class="status">Loading today's fixtures...</div>
-<div id="liveMatches"></div>
-<button id="refreshLive" class="secondary">REFRESH LIVE MATCHES</button>
-<div class="small">Live fixtures refresh automatically every 60 seconds. The date feed may also include scheduled and completed matches.</div>
-</section>
-
-<section class="card">
 <h2>🎯 PREDICTION ACCURACY TRACKER</h2>
 <div id="accuracyStatus" class="status">Loading saved prediction records...</div>
 <div id="accuracyDashboard"></div>
@@ -136,19 +128,12 @@ async function predict(){if(!selectedHome||!selectedAway||selectedHome.id===sele
 async function savePrediction(){const status=$("saveStatus"),b=$("savePredictionBtn");if(!latestPrediction||predictionSaved)return;try{b.disabled=true;b.textContent="VERIFYING FIXTURE...";verifiedFixture=await verifyFixture(selectedHome.id,selectedAway.id,$("matchDate").value);const p=latestPrediction,r=p.result;const payload={fixtureId:verifiedFixture.id,homeId:selectedHome.id,awayId:selectedAway.id,kickoff:verifiedFixture.kickoff,homeTeam:verifiedFixture.homeName,awayTeam:verifiedFixture.awayName,competition:verifiedFixture.competition,scorePicks:r.scores.map(s=>({home:s.home,away:s.away,probability:Number((s.p*100).toFixed(2))})),outcomeProbabilities:{home:Number((r.homeWin*100).toFixed(2)),draw:Number((r.draw*100).toFixed(2)),away:Number((r.awayWin*100).toFixed(2))},expectedGoals:{home:p.homeLambda,away:p.awayLambda}};b.textContent="SAVING...";await postJSON(API+"/api/predictions",payload);predictionSaved=true;status.innerHTML='<span class="good">Prediction saved and linked to the verified upcoming fixture.</span>';b.textContent="PREDICTION SAVED";loadAccuracy();}catch(e){status.innerHTML='<span class="error">'+esc(e.message)+'</span>';b.disabled=false;b.textContent="VERIFY FIXTURE & SAVE PREDICTION";}}
 $("predictBtn").addEventListener("click",predict);
 
-function liveStatus(m){return fixtureStatus(m);}
-function liveScore(m,side){return m?.goals?.[side]??m?.score?.fulltime?.[side]??m?.[side+"_score"]??null;}
-async function loadLive(){const st=$("liveStatus"),box=$("liveMatches"),btn=$("refreshLive");btn.disabled=true;st.textContent="Checking today's fixtures...";try{const d=await getJSON(API+"/api/live?date="+localDate());const fixtures=d.fixtures||getMatches(d);if(!fixtures.length){box.innerHTML="<p class='muted'>No fixtures returned for today.</p>";st.textContent="No fixtures found in today's feed.";return;}const live=fixtures.filter(f=>["LIVE","1H","2H","HT","ET","P","INPLAY","IN_PLAY","FIRST_HALF","SECOND_HALF","HALF_TIME","BREAK"].includes(liveStatus(f)));const ordered=[...live,...fixtures.filter(f=>!live.includes(f))];box.innerHTML=ordered.slice(0,40).map(f=>{const status=liveStatus(f)||"SCHEDULED",home=fixtureName(f,"home"),away=fixtureName(f,"away"),hg=liveScore(f,"home"),ag=liveScore(f,"away"),date=fixtureDate(f);return'<div class="fixture"><div class="small">'+esc(f.league?.name||"Competition")+' · '+esc(status)+'</div><strong>'+esc(home)+' vs '+esc(away)+'</strong><div class="live-score">'+(hg===null||hg===undefined?"—":esc(hg))+' : '+(ag===null||ag===undefined?"—":esc(ag))+'</div><div class="small">'+(date?esc(new Date(date).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})):"Kickoff unavailable")+'</div></div>';}).join("");st.textContent=live.length+" live matches · "+fixtures.length+" total fixtures · refreshed "+new Date().toLocaleTimeString();}catch(e){st.innerHTML='<span class="error">Live data error: '+esc(e.message)+'</span>';box.innerHTML="";}finally{btn.disabled=false;}}
-$("refreshLive").addEventListener("click",loadLive);
-
 function percentValue(v){if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?(n<=1?n*100:n):null;}
 async function loadAccuracy(){const st=$("accuracyStatus"),box=$("accuracyDashboard"),btn=$("refreshAccuracy");btn.disabled=true;st.textContent="Updating saved prediction results...";try{const d=await getJSON(API+"/api/predictions/accuracy"),s=d.summary||{};const total=s.totalPredictions??0,settled=s.settledMatches??0,pending=s.pendingMatches??0;const show=(v)=>percentValue(v)===null?"—":percentValue(v).toFixed(1)+"%";box.innerHTML='<div class="grid">'+stat("Total predictions",total)+stat("Settled matches",settled)+stat("Pending matches",pending)+stat("Exact score accuracy",show(s.exactScoreAccuracy))+stat("Top 3 score accuracy",show(s.topThreeScoreAccuracy))+stat("Outcome accuracy",show(s.outcomeAccuracy))+'</div><h3>Saved prediction records</h3>'+((d.predictions||[]).slice(0,20).map(p=>{const picks=p.scorePicks||[];const actual=p.actualScore;return'<div class="fixture"><b>'+esc(p.homeTeam||"Home")+' vs '+esc(p.awayTeam||"Away")+'</b><div class="small">'+esc(p.competition||"")+' · '+esc(p.status||"pending")+'</div><div class="small">Predicted: '+picks.map(x=>esc(x.home)+"-"+esc(x.away)).join(" / ")+'</div><div class="small">Actual: '+(actual?esc(actual.home)+"-"+esc(actual.away):"Pending")+'</div></div>';}).join("")||"<p class='muted'>No saved predictions yet.</p>");st.textContent="Accuracy data refreshed. Percentages are based only on settled saved matches.";if(Number(settled)<=1)st.innerHTML+='<br><span class="error">Small sample: this is not enough matches to judge long-term accuracy.</span>';}catch(e){st.innerHTML='<span class="error">Accuracy tracker error: '+esc(e.message)+'</span>';box.innerHTML="";}finally{btn.disabled=false;}}
 $("refreshAccuracy").addEventListener("click",loadAccuracy);
 
 loadCompetitions();
-loadLive();
 loadAccuracy();
-setInterval(loadLive,60000);
 </script>
 </body>
 </html>
