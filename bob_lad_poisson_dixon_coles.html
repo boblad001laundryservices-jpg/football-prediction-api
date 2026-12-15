@@ -24,7 +24,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 <h1>Poisson + Dixon-Coles</h1><p class="sub">Estimate score probabilities and common betting markets using expected goals (λ) and the Dixon-Coles low-score correction (ρ).</p>
 <section class="panel">
 <h2>Match statistics</h2>
-<p class="note">Enter goals-for and goals-against averages per match. League averages must be for the same competition and season.</p>
+<p class="note">Enter goals-for and goals-against averages per match. The total league goals average must be for the same competition and season.</p>
 <div class="grid">
 <div><label for="home">Home team</label><input id="home" value="Home Team"></div>
 <div><label for="away">Away team</label><input id="away" value="Away Team"></div>
@@ -32,13 +32,12 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 <div><label for="hga">Home GA (goals conceded per home match)</label><input id="hga" type="number" min="0" max="10" step="0.01" value="1.10"></div>
 <div><label for="agf">Away GF (goals scored per away match)</label><input id="agf" type="number" min="0" max="10" step="0.01" value="1.20"></div>
 <div><label for="aga">Away GA (goals conceded per away match)</label><input id="aga" type="number" min="0" max="10" step="0.01" value="1.40"></div>
-<div><label for="lhome">League average home goals</label><input id="lhome" type="number" min="0.1" max="6" step="0.01" value="1.50"></div>
-<div><label for="laway">League average away goals</label><input id="laway" type="number" min="0.1" max="6" step="0.01" value="1.20"></div>
+<div><label for="leagueavg">Total league average goals per match</label><input id="leagueavg" type="number" min="0.1" max="10" step="0.01" value="2.70"></div>
 <div><label for="rho">Dixon-Coles rho (ρ)</label><input id="rho" type="number" min="-0.5" max="0.5" step="0.01" value="-0.08"></div>
 <div><label for="maxgoals">Score grid maximum (goals per team)</label><input id="maxgoals" type="number" min="5" max="15" step="1" value="10"></div>
 </div>
 <div class="actions"><button class="primary" id="calc">Calculate prediction</button><button class="secondary" id="reset">Reset example</button></div>
-<div class="note" style="margin-top:12px">Expected goals are calculated automatically from venue-specific attack and defence figures against the league averages.</div>
+<div class="note" style="margin-top:12px">Expected goals are calculated automatically using the total league average, split equally into a per-team baseline.</div>
 <div id="error" role="alert" style="color:#ff9c9c;margin-top:10px"></div>
 </section></section>
 <div id="output" aria-live="polite">
@@ -61,12 +60,13 @@ const poisson=(k,l)=>Math.exp(-l+k*Math.log(l)-Array.from({length:k},(_,i)=>Math
 function calculate(){
  const h=$('home').value.trim()||'Home Team', a=$('away').value.trim()||'Away Team';
  const hgf=Number($('hgf').value),hga=Number($('hga').value),agf=Number($('agf').value),aga=Number($('aga').value);
- const lhome=Number($('lhome').value),laway=Number($('laway').value),rho=Number($('rho').value),n=Math.floor(Number($('maxgoals').value));
- const lh=(hgf/lhome)*(aga/lhome)*lhome;
- const la=(agf/laway)*(hga/laway)*laway;
+ const leagueavg=Number($('leagueavg').value),rho=Number($('rho').value),n=Math.floor(Number($('maxgoals').value));
+ const leagueTeamAvg=leagueavg/2;
+ const lh=(hgf*aga)/leagueTeamAvg;
+ const la=(agf*hga)/leagueTeamAvg;
  $('error').textContent='';
- const stats=[hgf,hga,agf,aga,lhome,laway];
- if(stats.some(v=>!Number.isFinite(v)||v<0)||lhome<=0||laway<=0||!Number.isFinite(lh)||!Number.isFinite(la)||lh<=0||la<=0||lh>8||la>8||!Number.isFinite(rho)||rho<-.5||rho>.5||!Number.isInteger(n)||n<5||n>15){$('error').textContent='Check team GF/GA and league averages. League averages must be above zero; calculated expected goals must be between 0 and 8. Rho must be -0.50 to 0.50.';return;}
+ const stats=[hgf,hga,agf,aga,leagueavg];
+ if(stats.some(v=>!Number.isFinite(v)||v<0)||leagueavg<=0||!Number.isFinite(lh)||!Number.isFinite(la)||lh<=0||la<=0||lh>8||la>8||!Number.isFinite(rho)||rho<-.5||rho>.5||!Number.isInteger(n)||n<5||n>15){$('error').textContent='Check team GF/GA and total league average. The league average must be above zero; calculated expected goals must be between 0 and 8. Rho must be -0.50 to 0.50.';return;}
  let cells=[],sum=0;
  for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
   let tau=1;
@@ -100,7 +100,7 @@ function calculate(){
  $('matrix').innerHTML=matrix+'</tbody>';
 }
 $('calc').addEventListener('click',calculate);
-$('reset').addEventListener('click',()=>{$('home').value='Home Team';$('away').value='Away Team';$('hgf').value='1.60';$('hga').value='1.10';$('agf').value='1.20';$('aga').value='1.40';$('lhome').value='1.50';$('laway').value='1.20';$('rho').value='-0.08';$('maxgoals').value='10';calculate()});
+$('reset').addEventListener('click',()=>{$('home').value='Home Team';$('away').value='Away Team';$('hgf').value='1.60';$('hga').value='1.10';$('agf').value='1.20';$('aga').value='1.40';$('leagueavg').value='2.70';$('rho').value='-0.08';$('maxgoals').value='10';calculate()});
 calculate();
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script></body></html>
