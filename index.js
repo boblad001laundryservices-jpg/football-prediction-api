@@ -1015,7 +1015,7 @@ export default {
       if (!standingsResult.ok) return { error: "Could not load standings for the selected competition.", status: standingsResult.status || 502, details: standingsResult.data };
       const standings = standingsResult.data;
       const returnedLeagueId = standings.league?.id ?? standings.league_id ?? standings.competition?.id ?? null;
-      if (returnedLeagueId != null && String(returnedLeagueId) !== String(competitionId)) return { error: "The standings API returned a different competition. Prediction blocked.", status: 409 };
+      if (returnedLeagueId == null || String(returnedLeagueId) !== String(competitionId)) return { error: "The standings API did not confirm the exact selected competition ID. Prediction blocked.", status: 409 };
       let rows = Array.isArray(standings.data) ? [...standings.data] : [];
       if (Array.isArray(standings.groups)) for (const group of standings.groups) rows.push(...(Array.isArray(group.data) ? group.data : Array.isArray(group.table) ? group.table : []));
       const uniqueRows = [...new Map(rows.filter(row => row.team?.id != null).map(row => [String(row.team.id), row])).values()];
@@ -1057,6 +1057,7 @@ export default {
 
       return reply({
         source: "SportAPI",
+        competitionId: loaded.leagueId,
         cached: loaded.teamResult.cached &&
           loaded.standingsResult.cached,
         team: {
@@ -1143,6 +1144,7 @@ export default {
 
       return reply({
         source: "SportAPI",
+        competitionId: loaded.leagueId,
         cached: loaded.teamResult.cached &&
           loaded.standingsResult.cached,
         team: loaded.team.name || "",
