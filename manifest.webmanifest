@@ -1,0 +1,18 @@
+{
+  "name": "bob_lad Poisson + Dixon-Coles",
+  "short_name": "bob_lad",
+  "start_url": "./bob_lad_poisson_dixon_coles.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "description": "Standalone football score probability calculator.",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
